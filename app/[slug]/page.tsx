@@ -1,5 +1,7 @@
 import type { Metadata } from "next"
-import { notFound } from "next/navigation"
+import { notFound, redirect } from "next/navigation"
+import { isDemoSlug } from "../_lib/demo"
+import DemoBanner from "../_components/demo-banner"
 import Link from "next/link"
 import { format } from "date-fns"
 import { ptBR } from "date-fns/locale"
@@ -49,18 +51,23 @@ interface PageProps {
 
 export default async function ProfessionalPublicPage({ params }: PageProps) {
   const { slug } = await params
+  // A20: o barbeiro de demonstração só existe em /exemplo, nunca recebe agendamento real.
+  if (isDemoSlug(slug)) redirect("/exemplo")
+  return <ProfileView slug={slug} />
+}
+
+export async function ProfileView({ slug, demo = false }: { slug: string; demo?: boolean }) {
   const professional = await getProfessionalBySlug(slug)
 
   if (!professional) notFound()
+  const basePath = demo ? "/exemplo" : `/${slug}`
 
   return (
     <div className="min-h-screen bg-background">
+      {demo && <DemoBanner />}
       <header className="border-border border-b">
         <div className="mx-auto flex max-w-4xl items-center justify-between px-5 py-4">
-          <Logo href={null} />
-          <span className="text-muted-foreground font-mono text-xs">
-            Vila Velha · ES
-          </span>
+          <Logo href={demo ? "/" : null} />
         </div>
       </header>
 
@@ -160,7 +167,7 @@ export default async function ProfessionalPublicPage({ params }: PageProps) {
                     {formatBRL(service.price)}
                   </span>
                   <Link
-                    href={`/${slug}/agendar?servico=${service.id}`}
+                    href={`${basePath}/agendar?servico=${service.id}`}
                     className="bg-action hover:bg-action-hover inline-flex min-h-10 items-center rounded-md px-4 text-xs font-bold text-white"
                   >
                     Reservar

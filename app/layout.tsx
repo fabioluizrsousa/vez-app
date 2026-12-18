@@ -22,7 +22,7 @@ const plexMono = IBM_Plex_Mono({
 
 export const metadata: Metadata = {
   metadataBase: new URL(getPublicBaseUrl()),
-  title: "Vez — Agenda online para barbeiro autônomo em Vila Velha",
+  title: "Vez — Agenda online para barbeiro autônomo",
   description:
     "Seu cliente marca o próprio horário pelo seu link, você só atende. Agenda online para barbeiro autônomo, sem bagunça de WhatsApp.",
   openGraph: { siteName: "Vez", locale: "pt_BR", type: "website" },

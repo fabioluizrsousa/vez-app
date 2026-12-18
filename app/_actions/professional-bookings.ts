@@ -3,6 +3,8 @@
 import { format } from "date-fns"
 import { ptBR } from "date-fns/locale"
 import { revalidatePath } from "next/cache"
+import { getPublicBaseUrl } from "../_lib/public-url"
+import { INVALID_INPUT, professionalBookingSchema, rescheduleSchema } from "../_lib/validation"
 import { db } from "../_lib/prisma"
 import { requireProfessional } from "../_lib/current-professional"
 import { computeSlotsForDate } from "../_lib/get-slots-for-date"
@@ -23,6 +25,7 @@ export async function createProfessionalBooking(input: {
   sendConfirmation?: boolean
 }) {
   const professional = await requireProfessional()
+  if (!professionalBookingSchema.safeParse(input).success) return INVALID_INPUT
   const scheduledAt = new Date(input.dateISO)
 
   if (!input.clientName.trim() || !input.clientPhone.trim()) {
@@ -61,6 +64,8 @@ export async function createProfessionalBooking(input: {
             scheduledAt,
             clientName: input.clientName.trim(),
             clientPhone: input.clientPhone.trim(),
+            durationMinutes: service.durationMinutes,
+            price: service.price,
           },
           include: { service: true, professional: true },
         })
@@ -84,7 +89,7 @@ export async function createProfessionalBooking(input: {
   if (input.sendConfirmation !== false) {
     try {
       const clientE164 = toWhatsAppE164BR(input.clientPhone)
-      const siteUrl = (process.env.NEXTAUTH_URL ?? "").replace(/\/$/, "")
+      const siteUrl = getPublicBaseUrl() // A17
       const productionHost = process.env.VERCEL_PROJECT_PRODUCTION_URL
       const publicUrl = (
         process.env.NEXT_PUBLIC_APP_URL ??
@@ -180,6 +185,7 @@ export async function rescheduleBooking(input: {
   dateISO: string
 }) {
   const professional = await requireProfessional()
+  if (!rescheduleSchema.safeParse(input).success) return INVALID_INPUT
   const scheduledAt = new Date(input.dateISO)
 
   if (Number.isNaN(scheduledAt.getTime())) {
@@ -214,7 +220,7 @@ export async function rescheduleBooking(input: {
 
         await tx.booking.update({
           where: { id: booking.id },
-          data: { scheduledAt, canceledAt: null },
+          data: { scheduledAt, canceledAt: null, clientNotifiedAt: null },
         })
       },
       { isolationLevel: "Serializable" },

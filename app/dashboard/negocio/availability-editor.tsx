@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react"
 import { Plus, X } from "lucide-react"
 import { replaceAvailability } from "../../_actions/update-availability"
+import { validateWindows } from "../../_lib/availability-rules"
 import { Button } from "../../_components/ui/button"
 import { weekdayLabel } from "../../_lib/format"
 import { cn } from "../../_lib/utils"
@@ -22,6 +23,7 @@ export default function AvailabilityEditor({
 }) {
   const [isPending, startTransition] = useTransition()
   const [saved, setSaved] = useState(false)
+  const [errors, setErrors] = useState<Record<number, string>>({})
   const [enabledDays, setEnabledDays] = useState<Set<number>>(
     new Set(initial.map((w) => w.weekday)),
   )
@@ -95,8 +97,15 @@ export default function AvailabilityEditor({
             endTime: w.endTime,
           })),
     )
+    const local = validateWindows(items)
+    setErrors(local)
+    if (Object.keys(local).length > 0) return
     startTransition(async () => {
-      await replaceAvailability(items)
+      const result = await replaceAvailability(items)
+      if (!result.ok) {
+        setErrors(result.errors)
+        return
+      }
       setSaved(true)
     })
   }
@@ -135,7 +144,12 @@ export default function AvailabilityEditor({
                       onChange={(e) =>
                         updateWindow(day, index, "startTime", e.target.value)
                       }
-                      className="border-input rounded-md border px-2 py-1 font-mono text-xs"
+                      aria-invalid={Boolean(errors[day])}
+                      aria-describedby={errors[day] ? `erro-dia-${day}` : undefined}
+                      className={cn(
+                        "rounded-md border px-2 py-1 font-mono text-xs",
+                        errors[day] ? "border-destructive" : "border-input",
+                      )}
                     />
                     <span className="text-muted-foreground text-xs">até</span>
                     <input
@@ -144,7 +158,12 @@ export default function AvailabilityEditor({
                       onChange={(e) =>
                         updateWindow(day, index, "endTime", e.target.value)
                       }
-                      className="border-input rounded-md border px-2 py-1 font-mono text-xs"
+                      aria-invalid={Boolean(errors[day])}
+                      aria-describedby={errors[day] ? `erro-dia-${day}` : undefined}
+                      className={cn(
+                        "rounded-md border px-2 py-1 font-mono text-xs",
+                        errors[day] ? "border-destructive" : "border-input",
+                      )}
                     />
                     {dayWindows.length > 1 && (
                       <button
@@ -158,10 +177,15 @@ export default function AvailabilityEditor({
                     )}
                   </div>
                 ))}
+                {errors[day] && (
+                  <p id={`erro-dia-${day}`} role="alert" className="text-destructive text-xs">
+                    {errors[day]}
+                  </p>
+                )}
                 <button
                   type="button"
                   onClick={() => addWindow(day)}
-                  className="text-primary flex w-fit items-center gap-1 text-xs font-medium"
+                  className="text-foreground flex min-h-8 w-fit items-center gap-1 text-xs font-medium underline underline-offset-2"
                 >
                   <Plus className="size-3.5" />
                   Adicionar outro período de atendimento
@@ -176,7 +200,16 @@ export default function AvailabilityEditor({
         )
       })}
 
-      {saved && <p className="text-success text-sm">Disponibilidade salva.</p>}
+      {Object.keys(errors).length > 0 && (
+        <p role="alert" className="text-destructive text-sm">
+          Nada foi salvo. Corrija os horários marcados acima.
+        </p>
+      )}
+      {saved && (
+        <p role="status" className="text-success text-sm">
+          Disponibilidade salva.
+        </p>
+      )}
 
       <Button
         className="mt-2 self-start"

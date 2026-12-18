@@ -1,6 +1,8 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { bookingDuration } from "../_lib/booking-snapshot"
+import { INVALID_INPUT, manualBlockSchema } from "../_lib/validation"
 import { db } from "../_lib/prisma"
 import { requireProfessional } from "../_lib/current-professional"
 
@@ -14,6 +16,7 @@ export async function createManualBlock(input: {
   reason?: string
 }) {
   const professional = await requireProfessional()
+  if (!manualBlockSchema.safeParse(input).success) return INVALID_INPUT
   const startAt = new Date(input.startISO)
   const endAt = new Date(input.endISO)
 
@@ -34,7 +37,7 @@ export async function createManualBlock(input: {
         status: "CONFIRMED",
         scheduledAt: { lt: endAt },
       },
-      include: { service: { select: { durationMinutes: true } } },
+      include: { service: { select: { durationMinutes: true, price: true } } },
     }),
     db.manualBlock.findFirst({
       where: {
@@ -47,7 +50,7 @@ export async function createManualBlock(input: {
 
   const conflictsWithBooking = bookings.some((booking) => {
     const bookingEnd = new Date(
-      booking.scheduledAt.getTime() + booking.service.durationMinutes * 60_000,
+      booking.scheduledAt.getTime() + bookingDuration(booking) * 60_000,
     )
     return overlaps(startAt, endAt, booking.scheduledAt, bookingEnd)
   })

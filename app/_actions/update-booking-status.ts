@@ -39,6 +39,8 @@ export async function updateBookingStatus(
     data: {
       status,
       canceledAt: status === "CANCELED" ? new Date() : null,
+      canceledBy: status === "CANCELED" ? "PROFESSIONAL" : null,
+      clientNotifiedAt: null,
     },
   })
 
@@ -85,7 +87,7 @@ export async function reopenBooking(bookingId: string) {
 
         await tx.booking.update({
           where: { id: booking.id },
-          data: { status: "CONFIRMED", canceledAt: null },
+          data: { status: "CONFIRMED", canceledAt: null, canceledBy: null, clientNotifiedAt: null },
         })
       },
       { isolationLevel: "Serializable" },
@@ -103,3 +105,14 @@ export async function reopenBooking(bookingId: string) {
 }
 
 class ReopenRejected extends Error {}
+
+/** Marca que o barbeiro abriu o aviso de WhatsApp para o cliente. */
+export async function markClientNotified(bookingId: string) {
+  const professional = await requireProfessional()
+  await db.booking.updateMany({
+    where: { id: bookingId, professionalId: professional.id },
+    data: { clientNotifiedAt: new Date() },
+  })
+  revalidatePath("/dashboard")
+  return { ok: true as const }
+}

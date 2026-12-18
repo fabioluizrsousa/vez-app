@@ -4,6 +4,7 @@ import { formatBRL, formatDuration } from "../../_lib/format"
 import StatusPill from "../../_components/status-pill"
 import AgendaItemActions, { ReopenBookingButton } from "../agenda-item-actions"
 import { cancelMessage, waLink } from "../../_lib/whatsapp-link"
+import NotifyClientLink from "./notify-client-link"
 import ManualBlockActions from "./manual-block-actions"
 import type {
   DashboardBooking,
@@ -110,7 +111,13 @@ export default function DayTimeline({
                 {booking.status !== "CONFIRMED" &&
                   (booking.status !== "CANCELED" || booking.scheduledAt > now) && (
                     <div className="flex flex-wrap gap-1.5 sm:justify-end">
+                      {booking.status === "CANCELED" && booking.canceledBy === "CLIENT" && (
+                        <span className="text-muted-foreground self-center text-xs">
+                          Cancelado pelo cliente
+                        </span>
+                      )}
                       {booking.status === "CANCELED" &&
+                        booking.canceledBy !== "CLIENT" &&
                         (() => {
                           const href = waLink(
                             booking.clientPhone,
@@ -122,20 +129,17 @@ export default function DayTimeline({
                             }),
                           )
                           return href ? (
-                            <a
+                            <NotifyClientLink
+                              bookingId={booking.id}
                               href={href}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex min-h-11 items-center rounded-md border border-[var(--vz-controle-borda)] px-3 text-xs font-semibold hover:bg-secondary"
-                            >
-                              Avisar {booking.clientName.split(" ")[0]} no WhatsApp
-                              <span className="sr-only"> (abre o WhatsApp)</span>
-                            </a>
+                              firstName={booking.clientName.split(" ")[0]}
+                              notified={Boolean(booking.clientNotifiedAt)}
+                            />
                           ) : null
                         })()}
-                      {/* R01: sem registro de quem cancelou, o desfazer de
-                          cancelamento fica só no aviso logo após cancelar. */}
-                      {booking.status !== "CANCELED" && (
+                      {/* Desfazer cancelamento só quando foi o próprio barbeiro que
+                          cancelou: cancelamento do cliente não é reaberto sem ele. */}
+                      {(booking.status !== "CANCELED" || booking.canceledBy === "PROFESSIONAL") && (
                         <ReopenBookingButton
                           bookingId={booking.id}
                           label={REOPEN_LABEL[booking.status] ?? "Desfazer"}

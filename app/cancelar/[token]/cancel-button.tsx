@@ -28,7 +28,7 @@ export default function CancelButton({
   if (result?.ok) {
     return (
       <p className="text-sm">
-        Agendamento cancelado. O profissional foi avisado.
+        Agendamento cancelado. O horário já aparece como cancelado na agenda do profissional.
       </p>
     )
   }

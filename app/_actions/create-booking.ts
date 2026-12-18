@@ -2,6 +2,9 @@
 
 import { format } from "date-fns"
 import { ptBR } from "date-fns/locale"
+import { isDemoSlug } from "../_lib/demo"
+import { getPublicBaseUrl } from "../_lib/public-url"
+import { createBookingSchema, INVALID_INPUT } from "../_lib/validation"
 import { db } from "../_lib/prisma"
 import { computeSlotsForDate } from "../_lib/get-slots-for-date"
 import { sendWhatsAppTemplate } from "../_lib/whatsapp"
@@ -28,10 +31,22 @@ interface CreateBookingInput {
 class BookingRejected extends Error {}
 
 export async function createBooking(input: CreateBookingInput) {
+  if (!createBookingSchema.safeParse(input).success) {
+    return { ...INVALID_INPUT, code: "INVALID" as const }
+  }
   const { professionalId, serviceId, dateISO, clientName, clientPhone } = input
 
   if (!clientName.trim() || !clientPhone.trim()) {
     return { ok: false as const, error: "Preencha nome e WhatsApp." }
+  }
+
+  // A20: o barbeiro de demonstração nunca recebe agendamento de verdade.
+  const owner = await db.user.findUnique({
+    where: { id: professionalId },
+    select: { slug: true },
+  })
+  if (!owner || isDemoSlug(owner.slug)) {
+    return { ok: false as const, error: "Esta página é só um exemplo.", code: "INVALID" as const }
   }
 
   // A06: travas contra abuso, todas no servidor.
@@ -98,6 +113,8 @@ export async function createBooking(input: CreateBookingInput) {
             scheduledAt,
             clientName: clientName.trim(),
             clientPhone: clientPhone.trim(),
+            durationMinutes: service.durationMinutes,
+            price: service.price,
           },
           include: { service: true, professional: true },
         })
@@ -121,7 +138,7 @@ export async function createBooking(input: CreateBookingInput) {
   }
 
   try {
-    const siteUrl = (process.env.NEXTAUTH_URL ?? "").replace(/\/$/, "")
+    const siteUrl = getPublicBaseUrl() // A17
     const productionHost = process.env.VERCEL_PROJECT_PRODUCTION_URL
     const publicUrl = (
       process.env.NEXT_PUBLIC_APP_URL ??

@@ -1,6 +1,7 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { serviceSchema } from "../_lib/validation"
 import { db } from "../_lib/prisma"
 import { requireProfessional } from "../_lib/current-professional"
 
@@ -20,6 +21,12 @@ function revalidateServiceViews(slug: string | null) {
 
 export async function upsertService(input: ServiceInput) {
   const professional = await requireProfessional()
+  if (!serviceSchema.safeParse(input).success) {
+    return {
+      ok: false as const,
+      error: "Confira os campos: nome até 60 letras, duração de 5 a 480 min e preço válido.",
+    }
+  }
 
   if (!input.name.trim()) {
     return { ok: false as const, error: "Dê um nome ao serviço." }
@@ -70,4 +77,18 @@ export async function toggleServiceActive(serviceId: string, active: boolean) {
   })
 
   revalidateServiceViews(professional.slug)
+
+  // A16: pausar só some com o serviço da página pública. Os horários já
+  // marcados continuam valendo e podem ser reagendados normalmente.
+  const futureBookings = active
+    ? 0
+    : await db.booking.count({
+        where: {
+          serviceId,
+          professionalId: professional.id,
+          status: "CONFIRMED",
+          scheduledAt: { gte: new Date() },
+        },
+      })
+  return { ok: true as const, futureBookings }
 }

@@ -51,9 +51,12 @@ export default function Home() {
               >
                 Criar minha agenda
               </Link>
-              <span className="text-muted-foreground text-sm">
-                Leva 2 minutos com sua conta Google.
-              </span>
+              <Link
+                href="/exemplo"
+                className="inline-flex min-h-12 items-center rounded-md border border-[var(--vz-controle-borda)] px-5 text-base font-semibold"
+              >
+                Ver um exemplo
+              </Link>
             </div>
           </div>
 
@@ -131,6 +134,10 @@ export default function Home() {
         <Link href="/entrar" className="text-foreground font-semibold underline underline-offset-4">
           Entrar
         </Link>
+        <span className="mx-2" aria-hidden>·</span>
+        <Link href="/termos" className="underline underline-offset-4">Termos</Link>
+        <span className="mx-2" aria-hidden>·</span>
+        <Link href="/privacidade" className="underline underline-offset-4">Privacidade</Link>
       </footer>
     </div>
   )

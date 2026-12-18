@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { addDays, format, isSameDay, startOfDay } from "date-fns"
 import { ptBR } from "date-fns/locale"
+import DemoBanner from "../../_components/demo-banner"
 import { ChevronLeftIcon } from "lucide-react"
 import {
   getDaysAvailability,
@@ -35,6 +36,8 @@ interface BookingWizardProps {
   /** WhatsApp do profissional, para o caso de não haver vaga ou bater o limite */
   professionalPhone: string | null
   service: Service
+  /** A20: em /exemplo o fluxo vai até o fim sem gravar nem enviar nada. */
+  demo?: boolean
 }
 
 const NEXT_DAYS = 14
@@ -50,8 +53,10 @@ export default function BookingWizard({
   professionalName,
   professionalPhone,
   service,
+  demo = false,
 }: BookingWizardProps) {
   const router = useRouter()
+  const basePath = demo ? "/exemplo" : `/${slug}`
   const [isPending, startTransition] = useTransition()
 
   const [step, setStep] = useState<1 | 2>(1)
@@ -64,8 +69,9 @@ export default function BookingWizard({
   const [slotsError, setSlotsError] = useState(false)
   const latestRequest = useRef(0)
 
-  const [clientName, setClientName] = useState("")
-  const [clientPhone, setClientPhone] = useState("")
+  // R01: no exemplo os campos já vêm preenchidos para a demonstração fluir.
+  const [clientName, setClientName] = useState(demo ? "Cliente do exemplo" : "")
+  const [clientPhone, setClientPhone] = useState(demo ? "(27) 99999-0000" : "")
   const [website, setWebsite] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [errorCode, setErrorCode] = useState<string | null>(null)
@@ -170,6 +176,18 @@ export default function BookingWizard({
       ),
     )
 
+    if (demo) {
+      const quando = format(
+        new Date(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate()),
+        "EEEE, d 'de' MMMM",
+        { locale: ptBR },
+      )
+      router.push(
+        `/exemplo/sucesso?servico=${encodeURIComponent(service.name)}&quando=${encodeURIComponent(`${quando} às ${selectedTime}`)}`,
+      )
+      return
+    }
+
     startTransition(async () => {
       const result = await createBooking({
         professionalId,
@@ -201,10 +219,11 @@ export default function BookingWizard({
 
   return (
     <div className="mx-auto min-h-screen max-w-md bg-background">
+      {demo && <DemoBanner />}
       <header className="border-border flex items-center gap-2 border-b px-2 py-2">
         <button
           type="button"
-          onClick={() => (step === 2 ? setStep(1) : router.push(`/${slug}`))}
+          onClick={() => (step === 2 ? setStep(1) : router.push(basePath))}
           className="text-muted-foreground hover:text-foreground inline-flex h-11 w-11 items-center justify-center rounded-md"
           aria-label={step === 2 ? "Voltar para dia e horário" : `Voltar para ${professionalName}`}
         >
@@ -497,6 +516,12 @@ export default function BookingWizard({
             >
               {isPending ? "Confirmando…" : "Confirmar Agendamento"}
             </Button>
+            <p className="text-muted-foreground mt-2 text-center text-xs">
+              Seu nome e WhatsApp vão só para o profissional.{" "}
+              <a href="/privacidade" target="_blank" rel="noopener" className="underline underline-offset-2">
+                Privacidade
+              </a>
+            </p>
           </div>
         </div>
       )}

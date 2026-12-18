@@ -1,9 +1,10 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { businessProfileSchema, INVALID_INPUT } from "../_lib/validation"
 import { db } from "../_lib/prisma"
 import { requireProfessional } from "../_lib/current-professional"
-import { slugify } from "../_lib/slug"
+import { safeSlugBase } from "../_lib/slug"
 
 export interface BusinessProfileInput {
   businessName: string
@@ -28,6 +29,7 @@ function isValidImageValue(value: string | null | undefined) {
 
 export async function updateBusinessProfile(input: BusinessProfileInput) {
   const professional = await requireProfessional()
+  if (!businessProfileSchema.safeParse(input).success) return INVALID_INPUT
 
   if (!input.businessName.trim()) {
     return { ok: false as const, error: "Dê um nome ao seu negócio." }
@@ -47,7 +49,7 @@ export async function updateBusinessProfile(input: BusinessProfileInput) {
 
   let slug = professional.slug
   if (!slug) {
-    const base = slugify(input.businessName)
+    const base = safeSlugBase(input.businessName)
     slug = base
     let suffix = 2
     while (await db.user.findFirst({ where: { slug, NOT: { id: professional.id } } })) {
