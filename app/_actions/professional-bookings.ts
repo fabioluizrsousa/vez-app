@@ -230,6 +230,8 @@ export async function rescheduleBooking(input: {
     }
   }
 
-  revalidatePath("/dashboard")
+  // Sem revalidatePath aqui (A05): se o novo horário for em outro dia, a linha
+  // sumiria da Agenda antes de o barbeiro tocar em "Avisar no WhatsApp".
+  // O painel chama router.refresh() quando ele fecha o aviso.
   return { ok: true as const }
 }

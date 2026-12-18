@@ -6,6 +6,14 @@ import { db } from "../_lib/prisma"
 import { computeSlotsForDate } from "../_lib/get-slots-for-date"
 import { sendWhatsAppTemplate } from "../_lib/whatsapp"
 import { toWhatsAppE164BR } from "../_lib/phone"
+import { headers } from "next/headers"
+import {
+  checkIpLimit,
+  checkPhoneLimit,
+  checkProfessionalBurst,
+  validateName,
+  validateWindow,
+} from "../_lib/booking-guard"
 
 interface CreateBookingInput {
   professionalId: string
@@ -13,6 +21,8 @@ interface CreateBookingInput {
   dateISO: string // data + hora já combinadas, ex: 2026-09-03T14:30:00
   clientName: string
   clientPhone: string
+  /** Campo isca: invisível para pessoas; robôs costumam preencher. */
+  website?: string
 }
 
 class BookingRejected extends Error {}
@@ -24,6 +34,20 @@ export async function createBooking(input: CreateBookingInput) {
     return { ok: false as const, error: "Preencha nome e WhatsApp." }
   }
 
+  // A06: travas contra abuso, todas no servidor.
+  if (input.website?.trim()) {
+    return { ok: false as const, error: "Não foi possível agendar. Tente de novo." }
+  }
+  const headerList = await headers()
+  const ip =
+    headerList.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    headerList.get("x-real-ip") ||
+    null
+  const nameCheck = validateName(clientName)
+  if (!nameCheck.ok) return { ok: false as const, error: nameCheck.error, code: nameCheck.code }
+  const ipCheck = checkIpLimit(ip)
+  if (!ipCheck.ok) return { ok: false as const, error: ipCheck.error, code: ipCheck.code }
+
   const clientE164 = toWhatsAppE164BR(clientPhone)
   if (!clientE164) {
     return {
@@ -33,6 +57,16 @@ export async function createBooking(input: CreateBookingInput) {
   }
 
   const scheduledAt = new Date(dateISO)
+  const windowCheck = validateWindow(scheduledAt)
+  if (!windowCheck.ok) return { ok: false as const, error: windowCheck.error, code: windowCheck.code }
+
+  for (const check of [
+    await checkPhoneLimit(db, professionalId, clientPhone),
+    await checkProfessionalBurst(db, professionalId),
+  ]) {
+    if (!check.ok) return { ok: false as const, error: check.error, code: check.code }
+  }
+
   const hh = String(scheduledAt.getHours()).padStart(2, "0")
   const mm = String(scheduledAt.getMinutes()).padStart(2, "0")
 
@@ -53,6 +87,7 @@ export async function createBooking(input: CreateBookingInput) {
         if (!slots.includes(`${hh}:${mm}`)) {
           throw new BookingRejected(
             "Esse horário acabou de ser preenchido. Escolha outro.",
+            { cause: "TAKEN" },
           )
         }
 
@@ -71,12 +106,17 @@ export async function createBooking(input: CreateBookingInput) {
     )
   } catch (error) {
     if (error instanceof BookingRejected) {
-      return { ok: false as const, error: error.message }
+      return {
+        ok: false as const,
+        error: error.message,
+        code: error.cause === "TAKEN" ? ("TAKEN" as const) : undefined,
+      }
     }
     console.error("Falha ao criar agendamento:", error)
     return {
       ok: false as const,
       error: "Esse horário acabou de ser preenchido. Escolha outro.",
+      code: "TAKEN" as const,
     }
   }
 

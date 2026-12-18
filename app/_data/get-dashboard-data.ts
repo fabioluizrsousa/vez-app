@@ -27,6 +27,7 @@ export type DashboardBooking = {
   id: string
   scheduledAt: Date
   clientName: string
+  clientPhone: string
   status: BookingStatus
   service: {
     name: string

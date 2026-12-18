@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { Inter, Big_Shoulders, IBM_Plex_Mono } from "next/font/google"
 import "./globals.css"
+import { getPublicBaseUrl } from "./_lib/public-url"
 import { Toaster } from "sonner"
 import AuthProvider from "./_providers/auth"
 import ProgressProvider from "./_components/progress-bar"
@@ -20,10 +21,11 @@ const plexMono = IBM_Plex_Mono({
 })
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://agendavez.com.br/"),
+  metadataBase: new URL(getPublicBaseUrl()),
   title: "Vez — Agenda online para barbeiro autônomo em Vila Velha",
   description:
-    "Seu cliente marca o próprio horário, você recebe tudo organizado. Sem WhatsApp bagunçado, sem cliente esquecendo o corte. Teste grátis no Vez.",
+    "Seu cliente marca o próprio horário pelo seu link, você só atende. Agenda online para barbeiro autônomo, sem bagunça de WhatsApp.",
+  openGraph: { siteName: "Vez", locale: "pt_BR", type: "website" },
 }
 
 export default function RootLayout({

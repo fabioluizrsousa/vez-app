@@ -1,3 +1,4 @@
+import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import Link from "next/link"
 import { format } from "date-fns"
@@ -9,6 +10,38 @@ import { formatBRL, formatDuration } from "../_lib/format"
 import { cn } from "../_lib/utils"
 
 export const dynamic = "force-dynamic"
+
+/**
+ * A07: prévia do link que o barbeiro manda no WhatsApp/Instagram. Fala com
+ * o cliente, não com o barbeiro, e mostra serviços e preços.
+ */
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const { slug } = await params
+  const professional = await getProfessionalBySlug(slug)
+  if (!professional) return { title: "Página não encontrada · Vez" }
+
+  const name = professional.businessName || professional.name || "Barbearia"
+  const services = professional.services
+    .slice(0, 4)
+    .map((s) => `${s.name} ${formatBRL(s.price)}`)
+    .join(" · ")
+  const where = professional.address ? ` · ${professional.address}` : ""
+  const title = `Agende com ${name}`
+  const description = services
+    ? `${services}. Escolha o horário pelo link, sem esperar resposta no WhatsApp.`
+    : "Escolha o horário pelo link, sem esperar resposta no WhatsApp."
+
+  return {
+    title: `${title}${where}`,
+    description,
+    alternates: { canonical: `/${slug}` },
+    openGraph: {
+      title,
+      description,
+      url: `/${slug}`,
+    },
+  }
+}
 
 interface PageProps {
   params: Promise<{ slug: string }>
@@ -128,7 +161,7 @@ export default async function ProfessionalPublicPage({ params }: PageProps) {
                   </span>
                   <Link
                     href={`/${slug}/agendar?servico=${service.id}`}
-                    className="bg-primary inline-flex min-h-10 items-center rounded-md px-4 text-xs font-bold text-white"
+                    className="bg-action hover:bg-action-hover inline-flex min-h-10 items-center rounded-md px-4 text-xs font-bold text-white"
                   >
                     Reservar
                   </Link>

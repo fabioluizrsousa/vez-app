@@ -14,6 +14,8 @@ import StatTile from "./_components/stat-tile"
 import DayTimeline from "./_components/day-timeline"
 import RevenueBarChart from "./_components/revenue-bar-chart"
 import QuickActions from "./_components/quick-actions"
+import SetupChecklist from "./_components/setup-checklist"
+import { getSiteHost } from "../_lib/site-host"
 
 const VALID_PERIODS: DashboardPeriod[] = ["day", "week", "month", "year"]
 
@@ -57,14 +59,23 @@ export default async function DashboardPage({ searchParams }: PageProps) {
   const referenceDate = parseReferenceDate(dataParam)
   const isToday = !dataParam
 
-  const [dashboardData, services] = await Promise.all([
+  const [dashboardData, services, availabilityCount] = await Promise.all([
     getDashboardData(professional.id, period, referenceDate),
     db.service.findMany({
       where: { professionalId: professional.id, active: true },
       select: { id: true, name: true },
       orderBy: { order: "asc" },
     }),
+    db.availability.count({ where: { professionalId: professional.id } }),
   ])
+
+  const setupState = {
+    // Telefone é opcional: não bloqueia a página (R03).
+    hasProfile: Boolean(professional.businessName && professional.slug),
+    hasServices: services.length > 0,
+    hasAvailability: availabilityCount > 0,
+    publicUrl: professional.slug ? `https://${getSiteHost()}/${professional.slug}` : null,
+  }
 
   const agendaRevision =
     dashboardData.period === "day"
@@ -121,6 +132,8 @@ export default async function DashboardPage({ searchParams }: PageProps) {
           <PeriodSwitcher active={period} />
         </div>
       </div>
+
+      <SetupChecklist state={setupState} />
 
       <QuickActions
         key={agendaRevision}
@@ -184,6 +197,7 @@ export default async function DashboardPage({ searchParams }: PageProps) {
         <DayTimeline
           bookings={dashboardData.bookings}
           manualBlocks={dashboardData.manualBlocks}
+          businessName={professional.businessName || professional.name || "Vez"}
         />
       ) : (
         <RevenueBarChart data={dashboardData.series} />

@@ -1,16 +1,24 @@
 "use client"
 
-import { useEffect, useMemo, useState, useTransition } from "react"
+import { useEffect, useMemo, useRef, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
-import { addDays, format, isSameDay } from "date-fns"
+import { addDays, format, isSameDay, startOfDay } from "date-fns"
 import { ptBR } from "date-fns/locale"
 import { ChevronLeftIcon } from "lucide-react"
-import { getSlotsForDate } from "../../_actions/get-available-slots"
+import {
+  getDaysAvailability,
+  getSlotsForDate,
+} from "../../_actions/get-available-slots"
+import type { DayAvailability } from "../../_lib/get-slots-for-date"
 import { createBooking } from "../../_actions/create-booking"
 import { formatBRL, formatDuration } from "../../_lib/format"
 import { toLocalISO } from "../../_lib/datetime"
 import { cn } from "../../_lib/utils"
-import { formatWhatsAppBR, isValidWhatsAppBR } from "../../_lib/phone"
+import {
+  formatWhatsAppBR,
+  isValidWhatsAppBR,
+  toWhatsAppE164BR,
+} from "../../_lib/phone"
 import { Button } from "../../_components/ui/button"
 
 interface Service {
@@ -23,63 +31,133 @@ interface Service {
 interface BookingWizardProps {
   slug: string
   professionalId: string
+  professionalName: string
+  /** WhatsApp do profissional, para o caso de não haver vaga ou bater o limite */
+  professionalPhone: string | null
   service: Service
 }
 
 const NEXT_DAYS = 14
 
+function whatsAppLink(phone: string | null, text: string) {
+  const e164 = phone ? toWhatsAppE164BR(phone) : null
+  return e164 ? `https://wa.me/${e164.slice(1)}?text=${encodeURIComponent(text)}` : null
+}
+
 export default function BookingWizard({
   slug,
   professionalId,
+  professionalName,
+  professionalPhone,
   service,
 }: BookingWizardProps) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
 
   const [step, setStep] = useState<1 | 2>(1)
-  const [selectedDate, setSelectedDate] = useState<Date>(new Date())
+  const [daysInfo, setDaysInfo] = useState<DayAvailability[] | null>(null)
+  const [daysError, setDaysError] = useState(false)
+  const [selectedDate, setSelectedDate] = useState<Date | null>(null)
   const [selectedTime, setSelectedTime] = useState<string | null>(null)
   const [slots, setSlots] = useState<string[]>([])
   const [loadingSlots, setLoadingSlots] = useState(true)
+  const [slotsError, setSlotsError] = useState(false)
+  const latestRequest = useRef(0)
 
   const [clientName, setClientName] = useState("")
   const [clientPhone, setClientPhone] = useState("")
+  const [website, setWebsite] = useState("")
   const [error, setError] = useState<string | null>(null)
+  const [errorCode, setErrorCode] = useState<string | null>(null)
 
   const phoneIsValid = isValidWhatsAppBR(clientPhone)
+  const contactLink = whatsAppLink(
+    professionalPhone,
+    `Olá! Quero agendar ${service.name}.`,
+  )
 
   const days = useMemo(
-    () => Array.from({ length: NEXT_DAYS }, (_, i) => addDays(new Date(), i)),
+    () => Array.from({ length: NEXT_DAYS }, (_, i) => startOfDay(addDays(new Date(), i))),
     [],
   )
 
+  const statusOf = (day: Date) =>
+    daysInfo?.find((d) => d.dateISO === toLocalISO(day))?.status ?? "open"
+
   function selectDate(date: Date) {
+    const requestId = ++latestRequest.current
     setSelectedDate(date)
     setSelectedTime(null)
     setLoadingSlots(true)
+    setSlotsError(false)
     startTransition(async () => {
-      const result = await getSlotsForDate(
-        professionalId,
-        service.id,
-        toLocalISO(date),
-      )
-      setSlots(result)
-      setLoadingSlots(false)
+      try {
+        const result = await getSlotsForDate(
+          professionalId,
+          service.id,
+          toLocalISO(date),
+        )
+        // Descarta resposta de um dia que já não está selecionado.
+        if (requestId !== latestRequest.current) return
+        setSlots(result)
+      } catch {
+        if (requestId !== latestRequest.current) return
+        setSlots([])
+        setSlotsError(true)
+      } finally {
+        if (requestId === latestRequest.current) setLoadingSlots(false)
+      }
+    })
+  }
+
+  function loadDays() {
+    setDaysError(false)
+    startTransition(async () => {
+      try {
+        const info = await getDaysAvailability(
+          professionalId,
+          service.id,
+          toLocalISO(days[0]),
+          NEXT_DAYS,
+        )
+        setDaysInfo(info)
+        const first = info.find((d) => d.status === "open")
+        if (first) {
+          selectDate(new Date(first.dateISO))
+        } else {
+          setLoadingSlots(false)
+        }
+      } catch {
+        setDaysError(true)
+        setLoadingSlots(false)
+      }
     })
   }
 
   useEffect(() => {
-    selectDate(new Date())
+    loadDays()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // Foco no título do passo ao trocar de passo (leitor de tela e teclado).
+  const stepHeading = useRef<HTMLHeadingElement>(null)
+  const firstRender = useRef(true)
+  useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false
+      return
+    }
+    stepHeading.current?.focus()
+  }, [step])
+
   function handleConfirm() {
-    if (!selectedTime) return
+    if (!selectedTime || !selectedDate) return
     if (!phoneIsValid) {
       setError("Informe um WhatsApp válido com DDD.")
       return
     }
     setError(null)
+    setErrorCode(null)
 
     const [h, m] = selectedTime.split(":").map(Number)
     const dateISO = toLocalISO(
@@ -99,10 +177,18 @@ export default function BookingWizard({
         dateISO,
         clientName,
         clientPhone,
+        website,
       })
 
       if (!result.ok) {
+        if ("code" in result && result.code === "TAKEN") {
+          // O horário foi preenchido por outra pessoa: volta ao passo 1 com a
+          // lista atualizada, mantendo nome e WhatsApp já digitados.
+          setStep(1)
+          loadDays()
+        }
         setError(result.error)
+        setErrorCode("code" in result ? (result.code ?? null) : null)
         return
       }
 
@@ -110,88 +196,190 @@ export default function BookingWizard({
     })
   }
 
+  const noDaysAvailable =
+    daysInfo !== null && !daysInfo.some((d) => d.status === "open")
+
   return (
     <div className="mx-auto min-h-screen max-w-md bg-background">
-      <header className="border-border flex items-center gap-3 border-b px-4 py-4">
+      <header className="border-border flex items-center gap-2 border-b px-2 py-2">
         <button
           type="button"
-          onClick={() => (step === 2 ? setStep(1) : router.back())}
-          className="text-muted-foreground hover:text-foreground"
-          aria-label="Voltar"
+          onClick={() => (step === 2 ? setStep(1) : router.push(`/${slug}`))}
+          className="text-muted-foreground hover:text-foreground inline-flex h-11 w-11 items-center justify-center rounded-md"
+          aria-label={step === 2 ? "Voltar para dia e horário" : `Voltar para ${professionalName}`}
         >
           <ChevronLeftIcon className="h-5 w-5" />
         </button>
-        <span className="text-sm font-semibold">{service.name}</span>
+        <span className="text-sm font-semibold">
+          {service.name} · {professionalName}
+        </span>
       </header>
 
       {step === 1 && (
-        <div>
-          <p className="text-muted-foreground px-4 pt-4 pb-2 font-mono text-[11px] tracking-wide uppercase">
-            {format(selectedDate, "EEEE, d 'de' MMMM", { locale: ptBR })}
+        <div className="pb-28">
+          <h2
+            ref={stepHeading}
+            tabIndex={-1}
+            className="px-4 pt-4 font-sans text-base font-semibold normal-case tracking-normal"
+          >
+            Passo 1 de 2: escolha dia e horário
+          </h2>
+
+          {error && (
+            <p role="alert" className="text-destructive mx-4 mt-3 text-sm">
+              {error}
+            </p>
+          )}
+
+          {daysError && (
+            <div role="alert" className="mx-4 mt-3 text-sm">
+              <p>Não foi possível carregar os dias.</p>
+              <Button variant="outline" className="mt-2" onClick={loadDays}>
+                Tentar de novo
+              </Button>
+            </div>
+          )}
+
+          <p className="text-muted-foreground px-4 pt-3 pb-2 text-sm" aria-live="polite">
+            {selectedDate
+              ? format(selectedDate, "EEEE, d 'de' MMMM", { locale: ptBR })
+              : daysInfo === null && !daysError
+                ? "Carregando dias…"
+                : ""}
           </p>
 
-          <div className="flex gap-2 overflow-x-auto px-4 pb-4">
+          <div
+            role="group"
+            aria-label="Dias disponíveis"
+            className="flex gap-2 overflow-x-auto px-4 pt-1 pb-4"
+          >
             {days.map((day) => {
-              const active = isSameDay(day, selectedDate)
+              const status = statusOf(day)
+              const unavailable = daysInfo !== null && status !== "open"
+              const active = selectedDate !== null && isSameDay(day, selectedDate)
+              const fullLabel = format(day, "EEEE, d 'de' MMMM", { locale: ptBR })
               return (
                 <button
                   key={day.toISOString()}
                   type="button"
-                  onClick={() => selectDate(day)}
+                  disabled={unavailable || daysInfo === null}
+                  aria-pressed={active}
+                  aria-label={
+                    status === "closed" && daysInfo
+                      ? `${fullLabel}, fechado`
+                      : status === "full" && daysInfo
+                        ? `${fullLabel}, sem horários`
+                        : fullLabel
+                  }
+                  onClick={() => {
+                    setError(null)
+                    selectDate(day)
+                  }}
                   className={cn(
-                    "flex w-12 shrink-0 flex-col items-center gap-1 rounded-lg border py-2 font-mono text-xs",
+                    "flex min-h-[60px] w-14 shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg border py-2 font-mono text-xs",
                     active
                       ? "bg-foreground text-background border-foreground"
-                      : "border-border text-muted-foreground",
+                      : unavailable
+                        ? "bg-secondary text-muted-foreground border-transparent"
+                        : "border-[var(--vz-controle-borda)] text-foreground bg-background",
                   )}
                 >
-                  <span className="text-[10px] uppercase">
-                    {format(day, "EEEEE", { locale: ptBR })}
+                  <span className="text-[11px]">
+                    {format(day, "EEE", { locale: ptBR }).replace(".", "")}
                   </span>
-                  <span className="text-sm font-semibold">
-                    {format(day, "d")}
-                  </span>
+                  <span className="text-sm font-semibold">{format(day, "d")}</span>
+                  {unavailable && (
+                    <span aria-hidden className="text-[10px] leading-none">
+                      {status === "closed" ? "fechado" : "cheio"}
+                    </span>
+                  )}
                 </button>
               )
             })}
           </div>
 
-          <p className="text-muted-foreground px-4 pt-2 pb-2 font-mono text-[11px] tracking-wide uppercase">
-            Horários livres
-          </p>
-
-          <div className="flex flex-wrap gap-2 px-4 pb-4">
-            {loadingSlots && (
-              <p className="text-muted-foreground text-sm">Carregando…</p>
-            )}
-            {!loadingSlots && slots.length === 0 && (
-              <p className="text-muted-foreground text-sm">
-                Sem horários livres nesse dia. Escolha outra data.
+          {noDaysAvailable ? (
+            <div className="mx-4 rounded-lg border border-[var(--vz-controle-borda)] p-4 text-sm">
+              <p className="font-semibold">Sem horários nas próximas 2 semanas.</p>
+              <p className="text-muted-foreground mt-1">
+                A agenda de {professionalName} está cheia ou fechada até lá.
               </p>
-            )}
-            {slots.map((time) => (
-              <button
-                key={time}
-                type="button"
-                onClick={() => setSelectedTime(time)}
-                className={cn(
-                  "rounded-full border px-3.5 py-2 font-mono text-[13px]",
-                  selectedTime === time
-                    ? "bg-foreground text-background border-foreground"
-                    : "border-border",
-                )}
+              {contactLink && (
+                <a
+                  href={contactLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-3 inline-flex min-h-11 items-center rounded-md border border-[var(--vz-controle-borda)] px-4 text-sm font-semibold"
+                >
+                  Falar com {professionalName} no WhatsApp
+                  <span className="sr-only"> (abre o WhatsApp)</span>
+                </a>
+              )}
+            </div>
+          ) : (
+            <>
+              <p className="text-muted-foreground px-4 pt-2 pb-2 text-sm">Horários livres</p>
+
+              <div
+                role="group"
+                aria-label="Horários livres"
+                aria-busy={loadingSlots}
+                className="flex flex-wrap gap-2 px-4 pb-4"
               >
-                {time}
-              </button>
-            ))}
-          </div>
+                {loadingSlots && (
+                  <p className="text-muted-foreground text-sm" aria-live="polite">
+                    Carregando horários…
+                  </p>
+                )}
+                {!loadingSlots && slotsError && (
+                  <div role="alert" className="text-sm">
+                    <p>Não foi possível carregar os horários.</p>
+                    {selectedDate && (
+                      <Button
+                        variant="outline"
+                        className="mt-2"
+                        onClick={() => selectDate(selectedDate)}
+                      >
+                        Tentar de novo
+                      </Button>
+                    )}
+                  </div>
+                )}
+                {!loadingSlots && !slotsError && slots.length === 0 && selectedDate && (
+                  <p className="text-muted-foreground text-sm" role="status">
+                    Os horários deste dia acabaram de ser preenchidos. Escolha outro dia.
+                  </p>
+                )}
+                {!loadingSlots &&
+                  slots.map((time) => (
+                    <button
+                      key={time}
+                      type="button"
+                      aria-pressed={selectedTime === time}
+                      onClick={() => setSelectedTime(time)}
+                      className={cn(
+                        "min-h-11 rounded-full border px-4 font-mono text-sm",
+                        selectedTime === time
+                          ? "bg-foreground text-background border-foreground"
+                          : "border-[var(--vz-controle-borda)]",
+                      )}
+                    >
+                      {time}
+                    </button>
+                  ))}
+              </div>
+            </>
+          )}
 
           <div className="border-border fixed bottom-0 left-1/2 w-full max-w-md -translate-x-1/2 border-t bg-background px-4 py-4">
             <Button
-              className="w-full"
+              className="h-11 w-full"
               size="lg"
               disabled={!selectedTime}
-              onClick={() => setStep(2)}
+              onClick={() => {
+                setError(null)
+                setStep(2)
+              }}
             >
               Continuar
             </Button>
@@ -199,8 +387,27 @@ export default function BookingWizard({
         </div>
       )}
 
-      {step === 2 && (
+      {step === 2 && selectedDate && (
         <div className="px-4 pt-4 pb-28">
+          <h2
+            ref={stepHeading}
+            tabIndex={-1}
+            className="mb-4 font-sans text-base font-semibold normal-case tracking-normal"
+          >
+            Passo 2 de 2: seus dados
+          </h2>
+          {/* Campo isca (A06): escondido de pessoas e de leitores de tela. */}
+          <div aria-hidden className="absolute -left-[9999px] h-px w-px overflow-hidden">
+            <label>
+              Site
+              <input
+                tabIndex={-1}
+                autoComplete="off"
+                value={website}
+                onChange={(e) => setWebsite(e.target.value)}
+              />
+            </label>
+          </div>
           <label className="mb-4 block">
             <span className="text-muted-foreground mb-1.5 block font-mono text-[10.5px] tracking-wide uppercase">
               Seu nome
@@ -209,7 +416,9 @@ export default function BookingWizard({
               value={clientName}
               onChange={(e) => setClientName(e.target.value)}
               placeholder="Como podemos te chamar"
-              className="border-input bg-background w-full rounded-lg border px-3 py-2.5 text-sm"
+              autoComplete="name"
+              maxLength={60}
+              className="bg-background w-full rounded-lg border border-[var(--vz-controle-borda)] px-3 py-2.5 text-base"
             />
           </label>
 
@@ -229,10 +438,10 @@ export default function BookingWizard({
               placeholder="(27) 99999-0000"
               aria-invalid={clientPhone.length > 0 && !phoneIsValid}
               className={cn(
-                "bg-background w-full rounded-lg border px-3 py-2.5 text-sm",
+                "bg-background w-full rounded-lg border px-3 py-2.5 text-base",
                 clientPhone.length > 0 && !phoneIsValid
                   ? "border-destructive"
-                  : "border-input",
+                  : "border-[var(--vz-controle-borda)]",
               )}
             />
             {clientPhone.length > 0 && !phoneIsValid && (
@@ -263,14 +472,27 @@ export default function BookingWizard({
           </div>
 
           {error && (
-            <p className="text-destructive mb-3 text-sm">{error}</p>
+            <div role="alert" className="mb-3 text-sm">
+              <p className="text-destructive">{error}</p>
+              {(errorCode === "LIMIT" || errorCode === "BUSY") && contactLink && (
+                <a
+                  href={contactLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-2 inline-flex min-h-11 items-center rounded-md border border-[var(--vz-controle-borda)] px-4 font-semibold"
+                >
+                  Falar com {professionalName} no WhatsApp
+                  <span className="sr-only"> (abre o WhatsApp)</span>
+                </a>
+              )}
+            </div>
           )}
 
           <div className="border-border fixed bottom-0 left-1/2 w-full max-w-md -translate-x-1/2 border-t bg-background px-4 py-4">
             <Button
-              className="w-full"
+              className="h-11 w-full"
               size="lg"
-              disabled={isPending || !clientName.trim() || !phoneIsValid}
+              disabled={isPending || clientName.trim().length < 2 || !phoneIsValid}
               onClick={handleConfirm}
             >
               {isPending ? "Confirmando…" : "Confirmar Agendamento"}
