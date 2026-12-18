@@ -96,7 +96,7 @@ export default function ReviewForm({
         onChange={(e) => setComment(e.target.value)}
         placeholder="Quer contar algo sobre o atendimento? (opcional)"
         rows={3}
-        className="border-input placeholder:text-muted-foreground focus-visible:ring-ring w-full resize-none rounded-md border bg-transparent px-3 py-2 text-sm shadow-xs transition-colors focus-visible:ring-1 focus-visible:outline-hidden"
+        className="border-input placeholder:text-muted-foreground focus-visible:ring-ring w-full resize-none rounded-md border bg-transparent px-3 py-2 text-sm shadow-xs transition-colors focus-visible:ring-1"
       />
 
       {result && !result.ok && (

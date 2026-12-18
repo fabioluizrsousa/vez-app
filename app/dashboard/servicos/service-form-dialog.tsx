@@ -11,6 +11,7 @@ import {
 import { Button } from "../../_components/ui/button"
 import { Input } from "../../_components/ui/input"
 import { Label } from "../../_components/ui/label"
+import { toast } from "sonner"
 import { upsertService, toggleServiceActive } from "../../_actions/upsert-service"
 
 interface Service {
@@ -128,7 +129,12 @@ export default function ServiceFormDialog({
                 className="text-muted-foreground text-xs underline"
                 onClick={() =>
                   startTransition(async () => {
-                    await toggleServiceActive(service.id, !service.active)
+                    const result = await toggleServiceActive(service.id, !service.active)
+                    if (result.futureBookings > 0) {
+                      toast(
+                        `Serviço pausado. ${result.futureBookings === 1 ? "1 horário já marcado continua" : `${result.futureBookings} horários já marcados continuam`} na agenda.`,
+                      )
+                    }
                     setOpen(false)
                   })
                 }

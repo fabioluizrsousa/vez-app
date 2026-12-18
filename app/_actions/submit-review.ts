@@ -1,6 +1,7 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { reviewSchema } from "../_lib/validation"
 import { db } from "../_lib/prisma"
 
 export async function submitReview(
@@ -8,6 +9,12 @@ export async function submitReview(
   rating: number,
   comment: string,
 ) {
+  if (!reviewSchema.safeParse({ token, rating, comment }).success) {
+    if (typeof comment === "string" && comment.length > 1000) {
+      return { ok: false as const, error: "O comentário pode ter até 1000 caracteres." }
+    }
+    return { ok: false as const, error: "Escolha uma nota de 1 a 5." }
+  }
   if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
     return { ok: false as const, error: "Escolha uma nota de 1 a 5." }
   }

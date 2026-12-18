@@ -120,6 +120,11 @@ model ManualBlock {
   @@index([professionalId, startAt, endAt])
 }
 
+enum CancelActor {
+  CLIENT
+  PROFESSIONAL
+}
+
 enum BookingStatus {
   CONFIRMED
   COMPLETED
@@ -136,9 +141,18 @@ model Booking {
   clientName     String
   clientPhone    String
   scheduledAt    DateTime
+  // Preço e duração do dia em que foi marcado (A14): mudar o serviço depois
+  // não altera faturamento antigo nem sobrepõe clientes. Opcionais para a
+  // migração rodar antes do deploy sem quebrar o código antigo; ler sempre por
+  // bookingDuration()/bookingPrice() em app/_lib/booking-snapshot.ts.
+  durationMinutes Int?
+  price           Decimal?      @db.Decimal(10, 2)
   status         BookingStatus @default(CONFIRMED)
   cancelToken    String        @unique @default(uuid())
   canceledAt     DateTime?
+  canceledBy     CancelActor?
+  // Quando o barbeiro tocou em "Avisar no WhatsApp" depois de cancelar/remarcar.
+  clientNotifiedAt DateTime?
   reminders      ReminderLog[]
 
   // Avaliação do cliente pós-atendimento — link próprio (não reaproveita o

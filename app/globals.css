@@ -13,6 +13,13 @@
   --color-primary: var(--vz-cobre);
   --color-primary-foreground: #ffffff;
 
+  /* A02: fundo de botões e links-botão. O cobre da marca (#c17a3f) com texto
+     branco dá 3,43:1 e reprova o AA; este tom dá 5,43:1. O cobre continua
+     em --color-primary para estrelas, o "e" do logo e acentos. */
+  --color-action: var(--vz-cobre-acao);
+  --color-action-hover: var(--vz-cobre-acao-hover);
+  --color-action-foreground: #ffffff;
+
   --color-secondary: var(--vz-marfim-fundo2);
   --color-secondary-foreground: var(--vz-tinta);
 
@@ -33,7 +40,7 @@
 
   --color-border: var(--vz-marfim-borda);
   --color-input: var(--vz-marfim-borda);
-  --color-ring: var(--vz-cobre);
+  --color-ring: var(--vz-tinta);
 
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 3px);
@@ -57,6 +64,9 @@
 
     --vz-cobre: #c17a3f;
     --vz-cobre-alto: #d99658;
+    --vz-cobre-acao: #9a5a28;
+    --vz-cobre-acao-hover: #8f5326;
+    --vz-controle-borda: #8f8572;
     --vz-aco: #4a6470;
     --vz-areia: #a89c88;
     --vz-areia-fraca: #7b7263;
@@ -84,6 +94,13 @@
 
   body {
     @apply h-full bg-background text-foreground antialiased;
+  }
+
+  /* A09: um anel de foco único para todo controle navegável por teclado.
+     Contorno em tinta com folga de 2px, visível sobre marfim, branco e cobre. */
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--vz-tinta);
+    outline-offset: 2px;
   }
 
   h1,

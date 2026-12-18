@@ -35,7 +35,7 @@ export default function RevenueBarChart({
               <button
                 type="button"
                 aria-label={`${d.label}: ${formatBRL(d.value)}`}
-                className="w-full max-w-6 rounded-t-[4px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--vz-cobre)]"
+                className="w-full max-w-6 rounded-t-[4px] transition-colors"
                 style={{
                   height: `${Math.max(heightPct, d.value > 0 ? 4 : 1)}%`,
                   background: isHovered ? "var(--vz-cobre-alto)" : "var(--vz-cobre)",

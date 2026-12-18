@@ -2,10 +2,21 @@
 
 import { format } from "date-fns"
 import { ptBR } from "date-fns/locale"
+import { isDemoSlug } from "../_lib/demo"
+import { getPublicBaseUrl } from "../_lib/public-url"
+import { createBookingSchema, INVALID_INPUT } from "../_lib/validation"
 import { db } from "../_lib/prisma"
 import { computeSlotsForDate } from "../_lib/get-slots-for-date"
 import { sendWhatsAppTemplate } from "../_lib/whatsapp"
 import { toWhatsAppE164BR } from "../_lib/phone"
+import { headers } from "next/headers"
+import {
+  checkIpLimit,
+  checkPhoneLimit,
+  checkProfessionalBurst,
+  validateName,
+  validateWindow,
+} from "../_lib/booking-guard"
 
 interface CreateBookingInput {
   professionalId: string
@@ -13,16 +24,44 @@ interface CreateBookingInput {
   dateISO: string // data + hora já combinadas, ex: 2026-09-03T14:30:00
   clientName: string
   clientPhone: string
+  /** Campo isca: invisível para pessoas; robôs costumam preencher. */
+  website?: string
 }
 
 class BookingRejected extends Error {}
 
 export async function createBooking(input: CreateBookingInput) {
+  if (!createBookingSchema.safeParse(input).success) {
+    return { ...INVALID_INPUT, code: "INVALID" as const }
+  }
   const { professionalId, serviceId, dateISO, clientName, clientPhone } = input
 
   if (!clientName.trim() || !clientPhone.trim()) {
     return { ok: false as const, error: "Preencha nome e WhatsApp." }
   }
+
+  // A20: o barbeiro de demonstração nunca recebe agendamento de verdade.
+  const owner = await db.user.findUnique({
+    where: { id: professionalId },
+    select: { slug: true },
+  })
+  if (!owner || isDemoSlug(owner.slug)) {
+    return { ok: false as const, error: "Esta página é só um exemplo.", code: "INVALID" as const }
+  }
+
+  // A06: travas contra abuso, todas no servidor.
+  if (input.website?.trim()) {
+    return { ok: false as const, error: "Não foi possível agendar. Tente de novo." }
+  }
+  const headerList = await headers()
+  const ip =
+    headerList.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    headerList.get("x-real-ip") ||
+    null
+  const nameCheck = validateName(clientName)
+  if (!nameCheck.ok) return { ok: false as const, error: nameCheck.error, code: nameCheck.code }
+  const ipCheck = checkIpLimit(ip)
+  if (!ipCheck.ok) return { ok: false as const, error: ipCheck.error, code: ipCheck.code }
 
   const clientE164 = toWhatsAppE164BR(clientPhone)
   if (!clientE164) {
@@ -33,6 +72,16 @@ export async function createBooking(input: CreateBookingInput) {
   }
 
   const scheduledAt = new Date(dateISO)
+  const windowCheck = validateWindow(scheduledAt)
+  if (!windowCheck.ok) return { ok: false as const, error: windowCheck.error, code: windowCheck.code }
+
+  for (const check of [
+    await checkPhoneLimit(db, professionalId, clientPhone),
+    await checkProfessionalBurst(db, professionalId),
+  ]) {
+    if (!check.ok) return { ok: false as const, error: check.error, code: check.code }
+  }
+
   const hh = String(scheduledAt.getHours()).padStart(2, "0")
   const mm = String(scheduledAt.getMinutes()).padStart(2, "0")
 
@@ -53,6 +102,7 @@ export async function createBooking(input: CreateBookingInput) {
         if (!slots.includes(`${hh}:${mm}`)) {
           throw new BookingRejected(
             "Esse horário acabou de ser preenchido. Escolha outro.",
+            { cause: "TAKEN" },
           )
         }
 
@@ -63,6 +113,8 @@ export async function createBooking(input: CreateBookingInput) {
             scheduledAt,
             clientName: clientName.trim(),
             clientPhone: clientPhone.trim(),
+            durationMinutes: service.durationMinutes,
+            price: service.price,
           },
           include: { service: true, professional: true },
         })
@@ -71,17 +123,22 @@ export async function createBooking(input: CreateBookingInput) {
     )
   } catch (error) {
     if (error instanceof BookingRejected) {
-      return { ok: false as const, error: error.message }
+      return {
+        ok: false as const,
+        error: error.message,
+        code: error.cause === "TAKEN" ? ("TAKEN" as const) : undefined,
+      }
     }
     console.error("Falha ao criar agendamento:", error)
     return {
       ok: false as const,
       error: "Esse horário acabou de ser preenchido. Escolha outro.",
+      code: "TAKEN" as const,
     }
   }
 
   try {
-    const siteUrl = (process.env.NEXTAUTH_URL ?? "").replace(/\/$/, "")
+    const siteUrl = getPublicBaseUrl() // A17
     const productionHost = process.env.VERCEL_PROJECT_PRODUCTION_URL
     const publicUrl = (
       process.env.NEXT_PUBLIC_APP_URL ??

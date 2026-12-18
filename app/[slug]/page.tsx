@@ -1,4 +1,7 @@
-import { notFound } from "next/navigation"
+import type { Metadata } from "next"
+import { notFound, redirect } from "next/navigation"
+import { isDemoSlug } from "../_lib/demo"
+import DemoBanner from "../_components/demo-banner"
 import Link from "next/link"
 import { format } from "date-fns"
 import { ptBR } from "date-fns/locale"
@@ -10,24 +13,61 @@ import { cn } from "../_lib/utils"
 
 export const dynamic = "force-dynamic"
 
+/**
+ * A07: prévia do link que o barbeiro manda no WhatsApp/Instagram. Fala com
+ * o cliente, não com o barbeiro, e mostra serviços e preços.
+ */
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const { slug } = await params
+  const professional = await getProfessionalBySlug(slug)
+  if (!professional) return { title: "Página não encontrada · Vez" }
+
+  const name = professional.businessName || professional.name || "Barbearia"
+  const services = professional.services
+    .slice(0, 4)
+    .map((s) => `${s.name} ${formatBRL(s.price)}`)
+    .join(" · ")
+  const where = professional.address ? ` · ${professional.address}` : ""
+  const title = `Agende com ${name}`
+  const description = services
+    ? `${services}. Escolha o horário pelo link, sem esperar resposta no WhatsApp.`
+    : "Escolha o horário pelo link, sem esperar resposta no WhatsApp."
+
+  return {
+    title: `${title}${where}`,
+    description,
+    alternates: { canonical: `/${slug}` },
+    openGraph: {
+      title,
+      description,
+      url: `/${slug}`,
+    },
+  }
+}
+
 interface PageProps {
   params: Promise<{ slug: string }>
 }
 
 export default async function ProfessionalPublicPage({ params }: PageProps) {
   const { slug } = await params
+  // A20: o barbeiro de demonstração só existe em /exemplo, nunca recebe agendamento real.
+  if (isDemoSlug(slug)) redirect("/exemplo")
+  return <ProfileView slug={slug} />
+}
+
+export async function ProfileView({ slug, demo = false }: { slug: string; demo?: boolean }) {
   const professional = await getProfessionalBySlug(slug)
 
   if (!professional) notFound()
+  const basePath = demo ? "/exemplo" : `/${slug}`
 
   return (
     <div className="min-h-screen bg-background">
+      {demo && <DemoBanner />}
       <header className="border-border border-b">
         <div className="mx-auto flex max-w-4xl items-center justify-between px-5 py-4">
-          <Logo href={null} />
-          <span className="text-muted-foreground font-mono text-xs">
-            Vila Velha · ES
-          </span>
+          <Logo href={demo ? "/" : null} />
         </div>
       </header>
 
@@ -127,8 +167,8 @@ export default async function ProfessionalPublicPage({ params }: PageProps) {
                     {formatBRL(service.price)}
                   </span>
                   <Link
-                    href={`/${slug}/agendar?servico=${service.id}`}
-                    className="bg-primary inline-flex min-h-10 items-center rounded-md px-4 text-xs font-bold text-white"
+                    href={`${basePath}/agendar?servico=${service.id}`}
+                    className="bg-action hover:bg-action-hover inline-flex min-h-10 items-center rounded-md px-4 text-xs font-bold text-white"
                   >
                     Reservar
                   </Link>

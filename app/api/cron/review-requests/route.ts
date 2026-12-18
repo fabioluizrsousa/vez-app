@@ -1,4 +1,6 @@
 import { addMinutes, subDays } from "date-fns"
+import { bookingDuration } from "../../../_lib/booking-snapshot"
+import { getPublicBaseUrl } from "../../../_lib/public-url"
 import { db } from "../../../_lib/prisma"
 import { sendWhatsAppTemplate } from "../../../_lib/whatsapp"
 import { toWhatsAppE164BR } from "../../../_lib/phone"
@@ -22,15 +24,17 @@ const LOOKBACK_DAYS = 14
  * tudo que ficou pra trás dentro da janela de 14 dias.
  */
 export async function GET(request: Request) {
-  if (process.env.CRON_SECRET) {
-    const authHeader = request.headers.get("authorization")
-    if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
-      return new Response("Unauthorized", { status: 401 })
-    }
+  // A18: fail-closed. Sem CRON_SECRET configurado, ninguém dispara o envio.
+  const secret = process.env.CRON_SECRET
+  if (!secret) {
+    return new Response("CRON_SECRET não configurado", { status: 503 })
+  }
+  if (request.headers.get("authorization") !== `Bearer ${secret}`) {
+    return new Response("Unauthorized", { status: 401 })
   }
 
   const now = new Date()
-  const siteUrl = (process.env.NEXTAUTH_URL ?? "").replace(/\/$/, "")
+  const siteUrl = getPublicBaseUrl() // A17
 
   const candidates = await db.booking.findMany({
     where: {
@@ -46,7 +50,7 @@ export async function GET(request: Request) {
   let skipped = 0
 
   for (const booking of candidates) {
-    const endsAt = addMinutes(booking.scheduledAt, booking.service.durationMinutes)
+    const endsAt = addMinutes(booking.scheduledAt, bookingDuration(booking))
     if (addMinutes(endsAt, BUFFER_MINUTES) > now) continue // ainda dentro do buffer
 
     const clientE164 = toWhatsAppE164BR(booking.clientPhone)

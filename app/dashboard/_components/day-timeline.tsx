@@ -2,7 +2,9 @@ import { format } from "date-fns"
 import type { BookingStatus } from "@prisma/client"
 import { formatBRL, formatDuration } from "../../_lib/format"
 import StatusPill from "../../_components/status-pill"
-import AgendaItemActions from "../agenda-item-actions"
+import AgendaItemActions, { ReopenBookingButton } from "../agenda-item-actions"
+import { cancelMessage, waLink } from "../../_lib/whatsapp-link"
+import NotifyClientLink from "./notify-client-link"
 import ManualBlockActions from "./manual-block-actions"
 import type {
   DashboardBooking,
@@ -20,13 +22,22 @@ type TimelineItem =
   | { kind: "booking"; at: Date; booking: DashboardBooking }
   | { kind: "block"; at: Date; block: DashboardManualBlock }
 
+const REOPEN_LABEL: Partial<Record<BookingStatus, string>> = {
+  COMPLETED: "Desfazer concluído",
+  NO_SHOW: "Desfazer falta",
+  CANCELED: "Desfazer cancelamento",
+}
+
 export default function DayTimeline({
   bookings,
   manualBlocks,
+  businessName,
 }: {
   bookings: DashboardBooking[]
   manualBlocks: DashboardManualBlock[]
+  businessName: string
 }) {
+  const now = new Date()
   const items: TimelineItem[] = [
     ...bookings.map((booking) => ({ kind: "booking" as const, at: booking.scheduledAt, booking })),
     ...manualBlocks.map((block) => ({ kind: "block" as const, at: block.startAt, block })),
@@ -89,9 +100,53 @@ export default function DayTimeline({
                 {booking.status === "CONFIRMED" && (
                   <AgendaItemActions
                     bookingId={booking.id}
-                    canComplete={booking.scheduledAt <= new Date()}
+                    clientName={booking.clientName}
+                    clientPhone={booking.clientPhone}
+                    serviceName={booking.service.name}
+                    scheduledAt={booking.scheduledAt.toISOString()}
+                    businessName={businessName}
+                    canComplete={booking.scheduledAt <= now}
                   />
                 )}
+                {booking.status !== "CONFIRMED" &&
+                  (booking.status !== "CANCELED" || booking.scheduledAt > now) && (
+                    <div className="flex flex-wrap gap-1.5 sm:justify-end">
+                      {booking.status === "CANCELED" && booking.canceledBy === "CLIENT" && (
+                        <span className="text-muted-foreground self-center text-xs">
+                          Cancelado pelo cliente
+                        </span>
+                      )}
+                      {booking.status === "CANCELED" &&
+                        booking.canceledBy !== "CLIENT" &&
+                        (() => {
+                          const href = waLink(
+                            booking.clientPhone,
+                            cancelMessage({
+                              clientName: booking.clientName,
+                              businessName,
+                              serviceName: booking.service.name,
+                              scheduledAt: booking.scheduledAt,
+                            }),
+                          )
+                          return href ? (
+                            <NotifyClientLink
+                              bookingId={booking.id}
+                              href={href}
+                              firstName={booking.clientName.split(" ")[0]}
+                              notified={Boolean(booking.clientNotifiedAt)}
+                            />
+                          ) : null
+                        })()}
+                      {/* Desfazer cancelamento só quando foi o próprio barbeiro que
+                          cancelou: cancelamento do cliente não é reaberto sem ele. */}
+                      {(booking.status !== "CANCELED" || booking.canceledBy === "PROFESSIONAL") && (
+                        <ReopenBookingButton
+                          bookingId={booking.id}
+                          label={REOPEN_LABEL[booking.status] ?? "Desfazer"}
+                        />
+                      )}
+                    </div>
+                  )}
               </div>
             </div>
           </li>

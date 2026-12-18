@@ -18,6 +18,7 @@ import {
 } from "date-fns"
 import { ptBR } from "date-fns/locale"
 import type { BookingStatus } from "@prisma/client"
+import { withSnapshot } from "../_lib/booking-snapshot"
 import { db } from "../_lib/prisma"
 
 export type DashboardPeriod = "day" | "week" | "month" | "year"
@@ -27,7 +28,10 @@ export type DashboardBooking = {
   id: string
   scheduledAt: Date
   clientName: string
+  clientPhone: string
   status: BookingStatus
+  canceledBy: "CLIENT" | "PROFESSIONAL" | null
+  clientNotifiedAt: Date | null
   service: {
     name: string
     price: { toString(): string }
@@ -125,7 +129,7 @@ export async function getDashboardData(
   const prevRef = getPreviousRef(period, referenceDate)
   const { start: prevStart, end: prevEnd } = getRange(period, prevRef)
 
-  const [currentBookings, previousBookings] = await Promise.all([
+  const [currentRaw, previousRaw] = await Promise.all([
     db.booking.findMany({
       where: { professionalId, scheduledAt: { gte: start, lte: end } },
       include: {
@@ -137,9 +141,11 @@ export async function getDashboardData(
     }),
     db.booking.findMany({
       where: { professionalId, scheduledAt: { gte: prevStart, lte: prevEnd } },
-      select: { status: true, service: { select: { price: true } } },
+      select: { status: true, price: true, service: { select: { price: true } } },
     }),
   ])
+  const currentBookings = currentRaw.map(withSnapshot)
+  const previousBookings = previousRaw.map(withSnapshot)
 
   const revenue = sumRevenue(currentBookings)
   const count = countActive(currentBookings)
@@ -154,14 +160,14 @@ export async function getDashboardData(
   const rangeLabel = formatRangeLabel(period, referenceDate)
 
   if (period === "day") {
-    const [sparklineBookings, manualBlocks] = await Promise.all([
+    const [sparklineRaw, manualBlocks] = await Promise.all([
       db.booking.findMany({
         where: {
           professionalId,
           status: "COMPLETED",
           scheduledAt: { gte: startOfDay(subDays(referenceDate, 6)), lte: end },
         },
-        select: { scheduledAt: true, service: { select: { price: true } } },
+        select: { scheduledAt: true, price: true, service: { select: { price: true } } },
       }),
       db.manualBlock.findMany({
         where: {
@@ -172,6 +178,7 @@ export async function getDashboardData(
         orderBy: { startAt: "asc" },
       }),
     ])
+    const sparklineBookings = sparklineRaw.map(withSnapshot)
 
     const sparklineStart = startOfDay(subDays(referenceDate, 6))
     const days = eachDayOfInterval({ start: sparklineStart, end })

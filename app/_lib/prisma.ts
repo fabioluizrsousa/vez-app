@@ -21,8 +21,12 @@ function createPrismaClient(): PrismaClient {
   if (!globalThis.cachedPool) {
     globalThis.cachedPool = new Pool({
       connectionString: connectionString,
+      // A24: verifica o certificado do banco (Neon tem certificado válido).
+      // Só um banco local de teste com certificado próprio liga
+      // DATABASE_SSL_INSECURE=true no .env. Atenção: um sslmode=... na
+      // DATABASE_URL tem precedência sobre este objeto.
       ssl: {
-        rejectUnauthorized: false,
+        rejectUnauthorized: process.env.DATABASE_SSL_INSECURE !== "true",
       },
     })
   }

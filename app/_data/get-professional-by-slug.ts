@@ -9,6 +9,7 @@ export async function getProfessionalBySlug(slug: string) {
       businessName: true,
       slug: true,
       address: true,
+      phone: true,
       image: true,
       logoUrl: true,
       cancellationWindowHours: true,
