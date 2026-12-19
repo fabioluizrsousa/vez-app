@@ -22,7 +22,9 @@ jobs:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
           if [ -z "$VEZ_URL" ] || [ -z "$CRON_SECRET" ]; then
-            echo "Faltam os secrets VEZ_URL e CRON_SECRET."; exit 1
+            # Sem os secrets, o WhatsApp ainda não foi ligado: sai sem erro
+            # para não mandar e-mail de falha a cada 15 minutos.
+            echo "::notice::Faltam os secrets VEZ_URL e CRON_SECRET; agendador desligado."; exit 0
           fi
           curl --fail --silent --show-error --max-time 90 \
             -H "Authorization: Bearer $CRON_SECRET" \
