@@ -20,6 +20,7 @@ import { ptBR } from "date-fns/locale"
 import type { BookingStatus } from "@prisma/client"
 import { withSnapshot } from "../_lib/booking-snapshot"
 import { db } from "../_lib/prisma"
+import { MAX_ATTEMPTS, STALE_PENDING_MINUTES } from "../_lib/notifications"
 
 export type DashboardPeriod = "day" | "week" | "month" | "year"
 export type DashboardSeriesPoint = { label: string; value: number }
@@ -32,6 +33,9 @@ export type DashboardBooking = {
   status: BookingStatus
   canceledBy: "CLIENT" | "PROFESSIONAL" | null
   clientNotifiedAt: Date | null
+  /** Fase 1: avisos ao cliente que não saíram para o horário atual. */
+  messageIssue: string | null
+  clientRescheduleCount: number
   service: {
     name: string
     price: { toString(): string }
@@ -136,6 +140,10 @@ export async function getDashboardData(
         service: {
           select: { name: true, price: true, durationMinutes: true },
         },
+        reminders: {
+          where: { recipient: "CLIENT" },
+          select: { kind: true, status: true, scheduledFor: true, attempts: true, sentAt: true },
+        },
       },
       orderBy: { scheduledAt: "asc" },
     }),
@@ -144,7 +152,10 @@ export async function getDashboardData(
       select: { status: true, price: true, service: { select: { price: true } } },
     }),
   ])
-  const currentBookings = currentRaw.map(withSnapshot)
+  const currentBookings = currentRaw.map((raw) => {
+    const { reminders, ...b } = withSnapshot(raw)
+    return { ...b, messageIssue: messageIssueFor(b.status, b.scheduledAt, reminders) }
+  })
   const previousBookings = previousRaw.map(withSnapshot)
 
   const revenue = sumRevenue(currentBookings)
@@ -224,4 +235,43 @@ export async function getDashboardData(
   }))
 
   return { period, rangeLabel, kpis, series }
+}
+
+const KIND_LABEL: Record<string, string> = {
+  CONFIRMATION: "Confirmação",
+  REMINDER_24H: "Lembrete da véspera",
+  REMINDER_2H: "Lembrete de 2 h",
+  CANCELED_BY_PRO: "Aviso de cancelamento",
+  RESCHEDULED_BY_PRO: "Aviso de remarcação",
+  RESCHEDULED_BY_CLIENT: "Confirmação da remarcação",
+}
+
+/**
+ * Fase 1 (1.7): o aviso ao cliente que não saiu para o horário atual. Só
+ * conta o que importa para o estado do agendamento (R05): num cancelado, só o
+ * aviso de cancelamento; num ativo, todos menos esse.
+ */
+function messageIssueFor(
+  status: BookingStatus,
+  scheduledAt: Date,
+  reminders: { kind: string | null; status: string; scheduledFor: Date | null; attempts: number; sentAt: Date }[],
+) {
+  const staleBefore = Date.now() - STALE_PENDING_MINUTES * 60_000
+  const relevant = reminders.filter(
+    (r) =>
+      r.kind &&
+      r.scheduledFor?.getTime() === scheduledAt.getTime() &&
+      (status === "CANCELED" ? r.kind === "CANCELED_BY_PRO" : r.kind !== "CANCELED_BY_PRO"),
+  )
+  const failed = relevant.find(
+    (r) =>
+      r.status === "FAILED" ||
+      r.status === "LIMIT" ||
+      (r.status === "PENDING" && r.sentAt.getTime() < staleBefore),
+  )
+  if (!failed) return null
+  const label = KIND_LABEL[failed.kind as string] ?? "Aviso"
+  if (failed.status === "LIMIT") return `${label} não enviado: limite de mensagens do mês`
+  if (failed.attempts < MAX_ATTEMPTS) return `${label} não entregue ainda, tentando de novo`
+  return `${label} não entregue`
 }

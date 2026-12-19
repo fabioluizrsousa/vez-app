@@ -153,6 +153,8 @@ model Booking {
   canceledBy     CancelActor?
   // Quando o barbeiro tocou em "Avisar no WhatsApp" depois de cancelar/remarcar.
   clientNotifiedAt DateTime?
+  // Fase 1: quantas vezes o próprio cliente remarcou pelo link (limite anti-abuso).
+  clientRescheduleCount Int @default(0)
   reminders      ReminderLog[]
 
   // Avaliação do cliente pós-atendimento — link próprio (não reaproveita o
@@ -178,6 +180,20 @@ model ReminderLog {
   bookingId String
   booking   Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
   channel   String   @default("WHATSAPP")
-  status    String // SENT | FAILED
+  status    String // PENDING | SENT | FAILED | LIMIT | OBSOLETE
   sentAt    DateTime @default(now())
+  // Fase 1: que mensagem foi (ver app/_lib/notifications.ts), para quem, e o
+  // horário do agendamento no momento do envio. O trio (bookingId, kind,
+  // scheduledFor) é único: cada aviso sai uma vez por horário, mesmo com o
+  // agendador rodando em paralelo. Registros antigos ficam com tudo vazio.
+  kind         String?
+  recipient    String? // CLIENT | PROFESSIONAL
+  scheduledFor DateTime?
+  error        String?
+  // Fase 1: tentativas de envio (falha ou envio interrompido é tentado de
+  // novo até MAX_ATTEMPTS; ver notify()). sentAt = última tentativa.
+  attempts     Int       @default(1)
+
+  @@unique([bookingId, kind, scheduledFor])
+  @@index([sentAt])
 }
