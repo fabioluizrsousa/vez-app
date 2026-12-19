@@ -46,6 +46,7 @@ export default function AgendaItemActions({
   const [time, setTime] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [rescheduledTo, setRescheduledTo] = useState<Date | null>(null)
+  const [autoNotified, setAutoNotified] = useState(false)
 
   const [cancelOpen, setCancelOpen] = useState(false)
   const keepButton = useRef<HTMLButtonElement>(null)
@@ -129,6 +130,7 @@ export default function AgendaItemActions({
       // Não atualiza a lista ainda: se o novo horário for em outro dia, a linha
       // sumiria antes de o barbeiro avisar o cliente. Atualiza ao fechar.
       setRescheduledTo(new Date(dateISO))
+      setAutoNotified(result.clientNotified)
       setDate("")
       setTime("")
       setSlots([])
@@ -239,9 +241,13 @@ export default function AgendaItemActions({
                 {rescheduledTo.toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "short" })}{" "}
                 às {rescheduledTo.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}.
               </p>
-              <p className="text-muted-foreground mt-1">{info.clientName} ainda não sabe da mudança.</p>
+              <p className="text-muted-foreground mt-1">
+                {autoNotified
+                  ? `✓ Avisamos ${info.clientName.split(" ")[0]} pelo WhatsApp.`
+                  : `${info.clientName} ainda não sabe da mudança.`}
+              </p>
               <div className="mt-2 flex flex-wrap gap-2">
-                {rescheduleLink && (
+                {rescheduleLink && !autoNotified && (
                   <a href={rescheduleLink} target="_blank" rel="noopener noreferrer" className={WA_CLASS}>
                     Avisar {info.clientName.split(" ")[0]} no WhatsApp
                     <span className="sr-only"> (abre o WhatsApp)</span>

@@ -3,6 +3,7 @@
 import { differenceInHours } from "date-fns"
 import { tokenSchema } from "../_lib/validation"
 import { db } from "../_lib/prisma"
+import { notify } from "../_lib/notifications"
 
 export async function cancelBookingByToken(token: string) {
   if (!tokenSchema.safeParse(token).success) {
@@ -33,5 +34,8 @@ export async function cancelBookingByToken(token: string) {
     data: { status: "CANCELED", canceledAt: new Date(), canceledBy: "CLIENT" },
   })
 
-  return { ok: true as const }
+  // Fase 1: o barbeiro fica sabendo na hora.
+  const status = await notify("PRO_CLIENT_CANCELED", booking.id)
+
+  return { ok: true as const, professionalNotified: status === "SENT" }
 }

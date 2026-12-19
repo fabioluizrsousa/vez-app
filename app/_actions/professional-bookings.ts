@@ -1,15 +1,12 @@
 "use server"
 
-import { format } from "date-fns"
-import { ptBR } from "date-fns/locale"
 import { revalidatePath } from "next/cache"
-import { getPublicBaseUrl } from "../_lib/public-url"
 import { INVALID_INPUT, professionalBookingSchema, rescheduleSchema } from "../_lib/validation"
 import { db } from "../_lib/prisma"
 import { requireProfessional } from "../_lib/current-professional"
 import { computeSlotsForDate } from "../_lib/get-slots-for-date"
-import { isValidWhatsAppBR, toWhatsAppE164BR } from "../_lib/phone"
-import { sendWhatsAppTemplate } from "../_lib/whatsapp"
+import { isValidWhatsAppBR } from "../_lib/phone"
+import { notify } from "../_lib/notifications"
 
 class BookingRejected extends Error {}
 
@@ -87,70 +84,12 @@ export async function createProfessionalBooking(input: {
   let whatsappSent = false
 
   if (input.sendConfirmation !== false) {
-    try {
-      const clientE164 = toWhatsAppE164BR(input.clientPhone)
-      const siteUrl = getPublicBaseUrl() // A17
-      const productionHost = process.env.VERCEL_PROJECT_PRODUCTION_URL
-      const publicUrl = (
-        process.env.NEXT_PUBLIC_APP_URL ??
-        (productionHost ? `https://${productionHost}` : siteUrl)
-      ).replace(/\/$/, "")
-      const calendarUrl = `${publicUrl}/api/bookings/${booking.id}/calendar`
-      const cancelUrl = `${publicUrl}/cancelar/${booking.cancelToken}`
-      const dateLabel = format(booking.scheduledAt, "EEE d/MM", { locale: ptBR })
-      const timeLabel = format(booking.scheduledAt, "HH:mm")
-      const businessName =
-        booking.professional.businessName || booking.professional.name || "Vez"
-
-      if (!clientE164) {
-        warning = "Agendamento criado, mas o WhatsApp do cliente é inválido."
-      } else {
-        const cancellationTemplate =
-          process.env.WHATSAPP_TEMPLATE_CLIENTE_CANCELAMENTO ??
-          "confirmacao_agendamento_cliente_cancelamento"
-
-        let result = await sendWhatsAppTemplate({
-          to: clientE164,
-          templateName: cancellationTemplate,
-          params: [businessName, dateLabel, timeLabel, calendarUrl, cancelUrl],
-        })
-
-        if (!result.ok && !result.skipped) {
-          console.error(
-            "Falha no template manual com cancelamento; tentando template anterior:",
-            result.error,
-          )
-          result = await sendWhatsAppTemplate({
-            to: clientE164,
-            templateName:
-              process.env.WHATSAPP_TEMPLATE_CLIENTE ??
-              "confirmacao_agendamento_cliente",
-            params: [businessName, dateLabel, timeLabel, calendarUrl],
-          })
-        }
-
-        whatsappSent = result.ok
-        if (result.skipped) {
-          warning = "Agendamento criado, mas o WhatsApp não está configurado."
-        } else if (!result.ok) {
-          warning = "Agendamento criado, mas não foi possível enviar a confirmação."
-          console.error("Falha ao confirmar agendamento manual:", result.error)
-        }
-
-        if (!result.skipped) {
-          await db.reminderLog.create({
-            data: {
-              bookingId: booking.id,
-              channel: "WHATSAPP",
-              status: result.ok ? "SENT" : "FAILED",
-            },
-          })
-        }
-      }
-    } catch (error) {
-      warning = "Agendamento criado, mas não foi possível enviar a confirmação."
-      console.error("Falha ao enviar confirmação do agendamento manual:", error)
-    }
+    const status = await notify("CONFIRMATION", booking.id)
+    whatsappSent = status === "SENT"
+    if (status === "NO_PHONE") warning = "Agendamento criado, mas o WhatsApp do cliente é inválido."
+    else if (status === "SKIPPED") warning = "Agendamento criado, mas o WhatsApp não está configurado."
+    else if (status === "LIMIT") warning = "Agendamento criado. A confirmação não foi enviada: limite de mensagens do mês atingido."
+    else if (status === "FAILED") warning = "Agendamento criado, mas não foi possível enviar a confirmação."
   }
 
   revalidatePath("/dashboard")
@@ -236,8 +175,19 @@ export async function rescheduleBooking(input: {
     }
   }
 
+  // Fase 1: avisa o cliente sozinho. Se não der, o painel mostra o botão
+  // "Avisar no WhatsApp" como reserva.
+  const status = await notify("RESCHEDULED_BY_PRO", input.bookingId)
+  const clientNotified = status === "SENT"
+  if (clientNotified) {
+    await db.booking.update({
+      where: { id: input.bookingId },
+      data: { clientNotifiedAt: new Date() },
+    })
+  }
+
   // Sem revalidatePath aqui (A05): se o novo horário for em outro dia, a linha
-  // sumiria da Agenda antes de o barbeiro tocar em "Avisar no WhatsApp".
-  // O painel chama router.refresh() quando ele fecha o aviso.
-  return { ok: true as const }
+  // sumiria da Agenda antes de o barbeiro ver o resultado. O painel chama
+  // router.refresh() quando ele fecha o aviso.
+  return { ok: true as const, clientNotified }
 }

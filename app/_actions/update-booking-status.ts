@@ -61,12 +61,19 @@ export async function reopenBooking(bookingId: string) {
       async (tx) => {
         const booking = await tx.booking.findFirst({
           where: { id: bookingId, professionalId: professional.id },
-          select: { id: true, status: true, scheduledAt: true, serviceId: true },
+          select: { id: true, status: true, scheduledAt: true, serviceId: true, clientNotifiedAt: true },
         })
         if (!booking) throw new ReopenRejected("Agendamento não encontrado.")
         if (booking.status === "CONFIRMED") return
 
         if (booking.status === "CANCELED") {
+          if (booking.clientNotifiedAt) {
+            // R05/F1-01: o cliente já recebeu o aviso de cancelamento; reabrir
+            // em silêncio deixaria o horário "fantasma" na agenda.
+            throw new ReopenRejected(
+              "O cliente já foi avisado do cancelamento. Para manter o horário, faça um novo agendamento e combine com ele.",
+            )
+          }
           if (booking.scheduledAt <= new Date()) {
             throw new ReopenRejected("Esse horário já passou.")
           }

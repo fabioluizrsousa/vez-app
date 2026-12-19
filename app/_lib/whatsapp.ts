@@ -29,6 +29,13 @@ export async function sendWhatsAppTemplate({
   templateName,
   params,
 }: SendTemplateInput): Promise<SendTemplateResult> {
+  // Só para teste local: registra no log em vez de chamar a Meta. Nunca
+  // ligue em produção (a Vercel não tem essa variável).
+  if (process.env.WHATSAPP_DRY_RUN === "true" && !process.env.VERCEL) {
+    console.log(`[whatsapp:dry-run] ${templateName} → ${to}`, params)
+    return { ok: true }
+  }
+
   const accessToken = process.env.WHATSAPP_ACCESS_TOKEN
   const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID
 

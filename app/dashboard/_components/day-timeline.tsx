@@ -1,4 +1,6 @@
 import { format } from "date-fns"
+import { ptBR } from "date-fns/locale"
+import { TriangleAlert } from "lucide-react"
 import type { BookingStatus } from "@prisma/client"
 import { formatBRL, formatDuration } from "../../_lib/format"
 import StatusPill from "../../_components/status-pill"
@@ -32,10 +34,13 @@ export default function DayTimeline({
   bookings,
   manualBlocks,
   businessName,
+  autoNotify = false,
 }: {
   bookings: DashboardBooking[]
   manualBlocks: DashboardManualBlock[]
   businessName: string
+  /** Fase 1: o WhatsApp automático está ligado. */
+  autoNotify?: boolean
 }) {
   const now = new Date()
   const items: TimelineItem[] = [
@@ -94,6 +99,45 @@ export default function DayTimeline({
                 <p className="text-muted-foreground mt-0.5 text-xs">
                   {booking.service.name} · {formatDuration(booking.service.durationMinutes)} · {formatBRL(booking.service.price)}
                 </p>
+                {booking.status === "CONFIRMED" && booking.clientRescheduleCount > 0 && (
+                  <p className="text-muted-foreground mt-1 text-xs">Remarcado pelo cliente</p>
+                )}
+                {booking.messageIssue && (
+                  <p className="text-destructive mt-1 flex items-center gap-1 text-xs font-medium">
+                    <TriangleAlert aria-hidden className="size-3.5 shrink-0" />
+                    {booking.messageIssue}
+                  </p>
+                )}
+                {/* U3: aviso que falhou num horário ativo ganha o atalho manual. */}
+                {booking.messageIssue &&
+                  booking.status === "CONFIRMED" &&
+                  (() => {
+                    const href = waLink(
+                      booking.clientPhone,
+                      `Olá, ${booking.clientName.split(" ")[0]}! Seu horário de ${booking.service.name} em ${businessName} está confirmado: ${format(booking.scheduledAt, "EEEE, d/MM 'às' HH:mm", { locale: ptBR })}.`,
+                    )
+                    return href ? (
+                      <a
+                        href={href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-1 inline-flex min-h-11 items-center text-xs font-semibold underline underline-offset-4"
+                      >
+                        Avisar {booking.clientName.split(" ")[0]} no WhatsApp
+                        <span className="sr-only"> (abre o WhatsApp)</span>
+                      </a>
+                    ) : null
+                  })()}
+                {autoNotify &&
+                  !booking.messageIssue &&
+                  booking.status === "CANCELED" &&
+                  booking.canceledBy === "PROFESSIONAL" &&
+                  !booking.clientNotifiedAt &&
+                  booking.scheduledAt > now && (
+                    <p className="text-muted-foreground mt-1 text-xs">
+                      O cliente recebe o aviso automático em alguns minutos.
+                    </p>
+                  )}
               </div>
               <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
                 <StatusPill status={booking.status} />
@@ -116,8 +160,10 @@ export default function DayTimeline({
                           Cancelado pelo cliente
                         </span>
                       )}
+                      {/* R05: com o aviso automático a caminho, sem botão manual ao lado. */}
                       {booking.status === "CANCELED" &&
                         booking.canceledBy !== "CLIENT" &&
+                        (!autoNotify || booking.messageIssue || booking.clientNotifiedAt) &&
                         (() => {
                           const href = waLink(
                             booking.clientPhone,
@@ -139,7 +185,8 @@ export default function DayTimeline({
                         })()}
                       {/* Desfazer cancelamento só quando foi o próprio barbeiro que
                           cancelou: cancelamento do cliente não é reaberto sem ele. */}
-                      {(booking.status !== "CANCELED" || booking.canceledBy === "PROFESSIONAL") && (
+                      {(booking.status !== "CANCELED" ||
+                        (booking.canceledBy === "PROFESSIONAL" && !booking.clientNotifiedAt)) && (
                         <ReopenBookingButton
                           bookingId={booking.id}
                           label={REOPEN_LABEL[booking.status] ?? "Desfazer"}

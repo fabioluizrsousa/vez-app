@@ -15,6 +15,7 @@ import DayTimeline from "./_components/day-timeline"
 import RevenueBarChart from "./_components/revenue-bar-chart"
 import QuickActions from "./_components/quick-actions"
 import SetupChecklist from "./_components/setup-checklist"
+import { monthlyLimit, sentThisMonth, whatsappConfigured } from "../_lib/notifications"
 import { getSiteHost } from "../_lib/site-host"
 
 const VALID_PERIODS: DashboardPeriod[] = ["day", "week", "month", "year"]
@@ -59,7 +60,8 @@ export default async function DashboardPage({ searchParams }: PageProps) {
   const referenceDate = parseReferenceDate(dataParam)
   const isToday = !dataParam
 
-  const [dashboardData, services, availabilityCount] = await Promise.all([
+  const whatsappOn = whatsappConfigured()
+  const [dashboardData, services, availabilityCount, messagesThisMonth] = await Promise.all([
     getDashboardData(professional.id, period, referenceDate),
     db.service.findMany({
       where: { professionalId: professional.id, active: true },
@@ -67,7 +69,9 @@ export default async function DashboardPage({ searchParams }: PageProps) {
       orderBy: { order: "asc" },
     }),
     db.availability.count({ where: { professionalId: professional.id } }),
+    whatsappOn ? sentThisMonth(professional.id) : Promise.resolve(0),
   ])
+  const messageLimit = monthlyLimit()
 
   const setupState = {
     // Telefone é opcional: não bloqueia a página (R03).
@@ -135,6 +139,14 @@ export default async function DashboardPage({ searchParams }: PageProps) {
 
       <SetupChecklist state={setupState} />
 
+      {whatsappOn && messagesThisMonth >= messageLimit * 0.8 && (
+        <p role="status" className="text-destructive mb-4 text-sm font-medium">
+          {messagesThisMonth >= messageLimit
+            ? `Limite de ${messageLimit} mensagens do WhatsApp atingido este mês: os avisos automáticos voltam no mês que vem.`
+            : `WhatsApp automático: ${messagesThisMonth} de ${messageLimit} mensagens este mês. Perto do limite.`}
+        </p>
+      )}
+
       <QuickActions
         key={agendaRevision}
         professionalId={professional.id}
@@ -198,9 +210,16 @@ export default async function DashboardPage({ searchParams }: PageProps) {
           bookings={dashboardData.bookings}
           manualBlocks={dashboardData.manualBlocks}
           businessName={professional.businessName || professional.name || "Vez"}
+          autoNotify={whatsappOn}
         />
       ) : (
         <RevenueBarChart data={dashboardData.series} />
+      )}
+
+      {whatsappOn && messagesThisMonth < messageLimit * 0.8 && (
+        <p className="text-muted-foreground mt-6 text-xs">
+          WhatsApp automático: {messagesThisMonth} de {messageLimit} mensagens este mês
+        </p>
       )}
     </div>
   )

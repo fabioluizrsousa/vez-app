@@ -1,0 +1,29 @@
+# Fase 1: dispara o agendador de avisos do WhatsApp a cada 15 minutos.
+# O plano grátis da Vercel só roda tarefas agendadas uma vez por dia, então
+# quem chama é o GitHub. Precisa de dois "secrets" no repositório
+# (Settings → Secrets and variables → Actions):
+#   VEZ_URL      ex.: https://vez-app.vercel.app
+#   CRON_SECRET  o mesmo valor cadastrado na Vercel
+name: Avisos do WhatsApp
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+jobs:
+  disparar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Chamar o agendador
+        env:
+          VEZ_URL: ${{ secrets.VEZ_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$VEZ_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "Faltam os secrets VEZ_URL e CRON_SECRET."; exit 1
+          fi
+          curl --fail --silent --show-error --max-time 90 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$VEZ_URL/api/cron/notifications"
