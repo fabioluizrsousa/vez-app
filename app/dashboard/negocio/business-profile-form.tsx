@@ -68,17 +68,14 @@ export default function BusinessProfileForm({
     }
   }
 
-  function handleShareWhatsApp() {
-    const publicUrl = getAbsolutePublicUrl()
-    if (!publicUrl) return
-    const label = businessName.trim() || "meu negócio"
-    const text = `Agende seu horário em ${label}: ${publicUrl}`
-    window.open(
-      `https://wa.me/?text=${encodeURIComponent(text)}`,
-      "_blank",
-      "noopener,noreferrer",
-    )
-  }
+  // Link comum (não window.open): bloqueador de pop-up e alguns navegadores
+  // engoliam o clique. No celular abre o app do WhatsApp; no computador, a
+  // página do WhatsApp com a opção de WhatsApp Web.
+  const whatsappShareHref = publicDisplayUrl
+    ? `https://wa.me/?text=${encodeURIComponent(
+        `Agende seu horário em ${businessName.trim() || "meu negócio"}: https://${publicDisplayUrl}`,
+      )}`
+    : null
 
   function handleSave() {
     setError(null)
@@ -168,14 +165,16 @@ export default function BusinessProfileForm({
               <Copy className="size-4" />
               {copied ? "Link copiado" : "Copiar link"}
             </button>
-            <button
-              type="button"
-              onClick={handleShareWhatsApp}
+            <a
+              href={whatsappShareHref ?? "#"}
+              target="_blank"
+              rel="noopener noreferrer"
               className="border-input hover:bg-secondary inline-flex min-h-10 items-center justify-center gap-2 rounded-md border px-3 text-xs font-semibold"
             >
               <MessageCircle className="size-4" />
               Compartilhar WhatsApp
-            </button>
+              <span className="sr-only"> (abre o WhatsApp)</span>
+            </a>
             <a
               href={publicPath}
               target="_blank"
