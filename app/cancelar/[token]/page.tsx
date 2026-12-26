@@ -73,7 +73,11 @@ export default async function CancelarPage({ params }: PageProps) {
 
         {active && (rescheduleBlocker || insideWindow) && (
           <div className="mb-6 text-sm">
-            <p>{rescheduleBlocker ?? "Faltam poucas horas: fale direto com o profissional."}</p>
+            <p>
+              {insideWindow
+                ? `Dá para remarcar ou cancelar pelo link só até ${window}h antes do horário. Fale direto com o profissional.`
+                : rescheduleBlocker}
+            </p>
             {booking.professional.phone && (
               <a
                 href={

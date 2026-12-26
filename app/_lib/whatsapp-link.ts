@@ -1,5 +1,6 @@
 import { format } from "date-fns"
 import { ptBR } from "date-fns/locale"
+import { firstNameOf } from "./name"
 import { toWhatsAppE164BR } from "./phone"
 
 /**
@@ -12,7 +13,7 @@ export function waLink(phone: string, text: string) {
   return e164 ? `https://wa.me/${e164.slice(1)}?text=${encodeURIComponent(text)}` : null
 }
 
-const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name
+const firstName = firstNameOf
 
 export function cancelMessage(p: {
   clientName: string

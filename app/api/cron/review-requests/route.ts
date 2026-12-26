@@ -4,6 +4,7 @@ import { getPublicBaseUrl } from "../../../_lib/public-url"
 import { db } from "../../../_lib/prisma"
 import { sendWhatsAppTemplate } from "../../../_lib/whatsapp"
 import { toWhatsAppE164BR } from "../../../_lib/phone"
+import { firstNameOf } from "../../../_lib/name"
 
 // Quanto tempo depois do FIM do atendimento esperar antes de pedir avaliação.
 const BUFFER_MINUTES = 120
@@ -72,7 +73,7 @@ export async function GET(request: Request) {
       to: clientE164,
       templateName:
         process.env.WHATSAPP_TEMPLATE_AVALIACAO ?? "avaliacao_pos_atendimento",
-      params: [booking.clientName.split(" ")[0], businessName, reviewUrl],
+      params: [firstNameOf(booking.clientName), businessName, reviewUrl],
     })
 
     if (result.skipped) {
