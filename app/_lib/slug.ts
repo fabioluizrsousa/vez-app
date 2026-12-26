@@ -17,7 +17,7 @@ export const RESERVED_SLUGS = new Set([
   "exemplo", "cancelar", "avaliar", "sucesso", "agendar", "termos",
   "privacidade", "ajuda", "suporte", "precos", "planos", "admin", "vez", "renato-cortes",
   "_next", "static", "public", "favicon.ico", "robots.txt", "sitemap.xml",
-  "opengraph-image",
+  "opengraph-image", "calendario", "remarcar",
 ])
 
 /** slugify + nunca vazio + nunca reservado. */

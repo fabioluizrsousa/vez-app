@@ -65,6 +65,18 @@ Os lembretes, o aviso de cancelamento e as novas tentativas saem por `/api/cron/
 
 Um envio que falha, ou que foi interrompido, é tentado de novo pelo agendador, até 3 vezes, nas 24 h seguintes. O aviso não sai se o agendamento mudou enquanto isso: por exemplo, se o horário foi cancelado ou remarcado. O painel mostra "não entregue ainda, tentando de novo" e, depois da última tentativa, "não entregue", com o atalho para avisar pelo WhatsApp do barbeiro.
 
-## Links no corpo ou em botão (decisão pendente)
+## Modelos com botões (dez/2026)
 
-Hoje os links vão no texto da mensagem, o que a Meta aceita. Colocá-los num botão "Remarcar ou cancelar" é mais limpo e melhora a aprovação, mas o endereço do botão fica fixo no modelo (ex.: `https://vez-app.vercel.app/cancelar/{{1}}`). Por isso, vale decidir o domínio próprio (Fase 2) antes de trocar para botão, para não ter de reaprovar todos os modelos.
+O link sai num botão embaixo da mensagem, em vez do endereço escrito no texto. O código tenta primeiro o modelo com botão e, se a Meta recusar (por exemplo, ainda não aprovado), manda o modelo antigo da tabela acima. Os modelos antigos ficam cadastrados como reserva.
+
+O endereço do botão fica fixo no modelo, com a variável sempre no fim. Se o Vez mudar de domínio, estes modelos precisam ser cadastrados de novo (o endereço `vez-app.vercel.app` continua funcionando mesmo com domínio novo).
+
+| Nome | Para quem | Texto | Variáveis do texto | Botões (texto → endereço) |
+|---|---|---|---|---|
+| `confirmacao_cliente_botoes` | Cliente | Seu horário em {{1}} está confirmado para {{2}} às {{3}}. Até breve! | negócio, data, hora | Adicionar ao calendário → `https://vez-app.vercel.app/calendario/{{1}}` (id do agendamento) · Remarcar ou cancelar → `https://vez-app.vercel.app/cancelar/{{1}}` (token) |
+| `lembrete_agendamento_botao` | Cliente | Olá, {{1}}! Lembrete do seu horário em {{2}}: {{3}} às {{4}}. Até lá! | primeiro nome, negócio, data ("hoje"/"amanhã"), hora | Remarcar ou cancelar → `https://vez-app.vercel.app/cancelar/{{1}}` |
+| `aviso_cancelamento_cliente_botao` | Cliente | Olá, {{1}}. {{2}} precisou cancelar seu horário de {{3}} às {{4}}. Desculpe o transtorno. | primeiro nome, negócio, data, hora | Marcar outro horário → `https://vez-app.vercel.app/{{1}}` (link do barbeiro) |
+| `aviso_remarcacao_cliente_botao` | Cliente | Olá, {{1}}! Seu horário em {{2}} agora é {{3}} às {{4}}. Até lá! | primeiro nome, negócio, nova data, nova hora | Remarcar ou cancelar → `https://vez-app.vercel.app/cancelar/{{1}}` |
+| `novo_agendamento_barbeiro_botoes` | Barbeiro | Novo agendamento! O cliente {{1}} reservou {{2}} para {{3}} às {{4}}. Bom atendimento! | cliente, serviço, data, hora | Ver agenda → `https://vez-app.vercel.app/dashboard` (fixo) · Adicionar ao calendário → `https://vez-app.vercel.app/calendario/{{1}}` |
+| `barbeiro_cliente_cancelou_botao` | Barbeiro | Aviso do Vez: o cliente {{1}} cancelou o horário de {{2}} ({{3}} às {{4}}). O horário já está livre na agenda. | cliente, serviço, data, hora | Ver agenda → `https://vez-app.vercel.app/dashboard` (fixo) |
+| `barbeiro_cliente_remarcou_botao` | Barbeiro | Aviso do Vez: o cliente {{1}} remarcou {{2}} para {{3}} às {{4}}. A agenda já foi atualizada. | cliente, serviço, nova data, nova hora | Ver agenda → `https://vez-app.vercel.app/dashboard` (fixo) |
