@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client"
 import { format, isToday, isTomorrow, startOfMonth, subMinutes } from "date-fns"
 import { ptBR } from "date-fns/locale"
-import { firstNameOf } from "./name"
+import { displayNameOf, firstNameOf } from "./name"
 import { db } from "./prisma"
 import { toWhatsAppE164BR } from "./phone"
 import { getPublicBaseUrl } from "./public-url"
@@ -115,7 +115,7 @@ function templates(kind: NotificationKind, b: BookingForNotify): TemplateCall[] 
   const time = format(b.scheduledAt, "HH:mm")
   const l = links(b)
   const env = process.env
-  const client = b.clientName.trim()
+  const client = displayNameOf(b.clientName)
   const manageButton = { index: 0, suffix: b.cancelToken }
 
   switch (kind) {
@@ -191,7 +191,7 @@ function templates(kind: NotificationKind, b: BookingForNotify): TemplateCall[] 
         },
         {
           templateName: env.WHATSAPP_TEMPLATE_BARBEIRO ?? "novo_agendamento_barbeiro",
-          params: [b.clientName.trim(), b.service.name, date, time, l.dashboard, l.calendar],
+          params: [client, b.service.name, date, time, l.dashboard, l.calendar],
         },
       ]
     case "PRO_CLIENT_CANCELED":
@@ -202,7 +202,7 @@ function templates(kind: NotificationKind, b: BookingForNotify): TemplateCall[] 
         },
         {
           templateName: env.WHATSAPP_TEMPLATE_BARBEIRO_CANCELOU ?? "barbeiro_cliente_cancelou",
-          params: [b.clientName.trim(), b.service.name, date, time, l.dashboard],
+          params: [client, b.service.name, date, time, l.dashboard],
         },
       ]
     case "PRO_CLIENT_RESCHEDULED":
@@ -213,7 +213,7 @@ function templates(kind: NotificationKind, b: BookingForNotify): TemplateCall[] 
         },
         {
           templateName: env.WHATSAPP_TEMPLATE_BARBEIRO_REMARCOU ?? "barbeiro_cliente_remarcou",
-          params: [b.clientName.trim(), b.service.name, date, time, l.dashboard],
+          params: [client, b.service.name, date, time, l.dashboard],
         },
       ]
   }
