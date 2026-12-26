@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { notFound, redirect } from "next/navigation"
 import { isDemoSlug } from "../../_lib/demo"
+import { redirectIfRenamed } from "../../_lib/slug-redirects"
 import { db } from "../../_lib/prisma"
 import { getProfessionalBySlug } from "../../_data/get-professional-by-slug"
 import BookingWizard from "./booking-wizard"
@@ -43,7 +44,10 @@ export async function AgendarView({
   demo?: boolean
 }) {
   const professional = await getProfessionalBySlug(slug)
-  if (!professional) notFound()
+  if (!professional) {
+    if (!demo) redirectIfRenamed(slug, `/agendar${servico ? `?servico=${encodeURIComponent(servico)}` : ""}`)
+    notFound()
+  }
 
   const service = servico
     ? await db.service.findFirst({

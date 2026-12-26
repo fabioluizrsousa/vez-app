@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { notFound, redirect } from "next/navigation"
 import { isDemoSlug } from "../_lib/demo"
+import { redirectIfRenamed } from "../_lib/slug-redirects"
 import DemoBanner from "../_components/demo-banner"
 import Link from "next/link"
 import { format } from "date-fns"
@@ -60,7 +61,10 @@ export default async function ProfessionalPublicPage({ params }: PageProps) {
 export async function ProfileView({ slug, demo = false }: { slug: string; demo?: boolean }) {
   const professional = await getProfessionalBySlug(slug)
 
-  if (!professional) notFound()
+  if (!professional) {
+    if (!demo) redirectIfRenamed(slug)
+    notFound()
+  }
   const basePath = demo ? "/exemplo" : `/${slug}`
 
   return (
