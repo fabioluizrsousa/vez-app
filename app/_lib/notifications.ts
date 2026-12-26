@@ -77,7 +77,24 @@ type BookingForNotify = Prisma.BookingGetPayload<{
 interface TemplateCall {
   templateName: string
   params: string[]
+  urlButtons?: { index: number; suffix: string }[]
 }
+
+/**
+ * Modelos com botões de link (dez/2026): o link sai num botão ("Ver agenda",
+ * "Adicionar ao calendário"...) em vez de endereço escrito no texto. Cada aviso
+ * tenta o modelo com botão primeiro e, se a Meta recusar (ex.: ainda não
+ * aprovado), cai no modelo antigo com o link no texto.
+ */
+const BUTTON_TEMPLATES = {
+  confirmation: "confirmacao_cliente_botoes",
+  reminder: "lembrete_agendamento_botao",
+  canceledByPro: "aviso_cancelamento_cliente_botao",
+  rescheduled: "aviso_remarcacao_cliente_botao",
+  proNewBooking: "novo_agendamento_barbeiro_botoes",
+  proClientCanceled: "barbeiro_cliente_cancelou_botao",
+  proClientRescheduled: "barbeiro_cliente_remarcou_botao",
+} as const
 
 function links(booking: BookingForNotify) {
   const base = getPublicBaseUrl()
@@ -98,10 +115,20 @@ function templates(kind: NotificationKind, b: BookingForNotify): TemplateCall[] 
   const time = format(b.scheduledAt, "HH:mm")
   const l = links(b)
   const env = process.env
+  const client = b.clientName.trim()
+  const manageButton = { index: 0, suffix: b.cancelToken }
 
   switch (kind) {
     case "CONFIRMATION":
       return [
+        {
+          templateName: BUTTON_TEMPLATES.confirmation,
+          params: [business, date, time],
+          urlButtons: [
+            { index: 0, suffix: b.id },
+            { index: 1, suffix: b.cancelToken },
+          ],
+        },
         {
           templateName: env.WHATSAPP_TEMPLATE_CLIENTE_CANCELAMENTO ?? "confirmacao_agendamento_cliente_cancelamento",
           params: [business, date, time, l.calendar, l.manage],
@@ -115,12 +142,27 @@ function templates(kind: NotificationKind, b: BookingForNotify): TemplateCall[] 
     case "REMINDER_2H":
       return [
         {
+          templateName: BUTTON_TEMPLATES.reminder,
+          params: [firstName, business, reminderDate, time],
+          urlButtons: [manageButton],
+        },
+        {
           templateName: env.WHATSAPP_TEMPLATE_LEMBRETE ?? "lembrete_agendamento",
           params: [firstName, business, reminderDate, time, l.manage],
         },
       ]
     case "CANCELED_BY_PRO":
       return [
+        // Sem link próprio do barbeiro, o botão não teria para onde ir.
+        ...(b.professional.slug
+          ? [
+              {
+                templateName: BUTTON_TEMPLATES.canceledByPro,
+                params: [firstName, business, date, time],
+                urlButtons: [{ index: 0, suffix: b.professional.slug }],
+              },
+            ]
+          : []),
         {
           templateName: env.WHATSAPP_TEMPLATE_CANCELADO_PELO_BARBEIRO ?? "aviso_cancelamento_cliente",
           params: [firstName, business, date, time, l.profile],
@@ -130,12 +172,23 @@ function templates(kind: NotificationKind, b: BookingForNotify): TemplateCall[] 
     case "RESCHEDULED_BY_CLIENT":
       return [
         {
+          templateName: BUTTON_TEMPLATES.rescheduled,
+          params: [firstName, business, date, time],
+          urlButtons: [manageButton],
+        },
+        {
           templateName: env.WHATSAPP_TEMPLATE_REMARCADO ?? "aviso_remarcacao_cliente",
           params: [firstName, business, date, time, l.manage],
         },
       ]
     case "PRO_NEW_BOOKING":
       return [
+        {
+          // Botão 0 "Ver agenda" tem endereço fixo; só o do calendário leva variável.
+          templateName: BUTTON_TEMPLATES.proNewBooking,
+          params: [client, b.service.name, date, time],
+          urlButtons: [{ index: 1, suffix: b.id }],
+        },
         {
           templateName: env.WHATSAPP_TEMPLATE_BARBEIRO ?? "novo_agendamento_barbeiro",
           params: [b.clientName.trim(), b.service.name, date, time, l.dashboard, l.calendar],
@@ -144,12 +197,20 @@ function templates(kind: NotificationKind, b: BookingForNotify): TemplateCall[] 
     case "PRO_CLIENT_CANCELED":
       return [
         {
+          templateName: BUTTON_TEMPLATES.proClientCanceled,
+          params: [client, b.service.name, date, time],
+        },
+        {
           templateName: env.WHATSAPP_TEMPLATE_BARBEIRO_CANCELOU ?? "barbeiro_cliente_cancelou",
           params: [b.clientName.trim(), b.service.name, date, time, l.dashboard],
         },
       ]
     case "PRO_CLIENT_RESCHEDULED":
       return [
+        {
+          templateName: BUTTON_TEMPLATES.proClientRescheduled,
+          params: [client, b.service.name, date, time],
+        },
         {
           templateName: env.WHATSAPP_TEMPLATE_BARBEIRO_REMARCOU ?? "barbeiro_cliente_remarcou",
           params: [b.clientName.trim(), b.service.name, date, time, l.dashboard],

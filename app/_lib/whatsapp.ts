@@ -2,6 +2,12 @@ interface SendTemplateInput {
   to: string // já em E.164, ex: "+5527999998888" — ver app/_lib/phone.ts
   templateName: string
   params: string[]
+  /**
+   * Botões de link com endereço dinâmico, na ordem dos botões do modelo:
+   * o texto vai no {{1}} do fim do endereço. Botões de endereço fixo não
+   * entram aqui.
+   */
+  urlButtons?: { index: number; suffix: string }[]
 }
 
 interface SendTemplateResult {
@@ -28,11 +34,12 @@ export async function sendWhatsAppTemplate({
   to,
   templateName,
   params,
+  urlButtons = [],
 }: SendTemplateInput): Promise<SendTemplateResult> {
   // Só para teste local: registra no log em vez de chamar a Meta. Nunca
   // ligue em produção (a Vercel não tem essa variável).
   if (process.env.WHATSAPP_DRY_RUN === "true" && !process.env.VERCEL) {
-    console.log(`[whatsapp:dry-run] ${templateName} → ${to}`, params)
+    console.log(`[whatsapp:dry-run] ${templateName} → ${to}`, params, urlButtons)
     return { ok: true }
   }
 
@@ -64,6 +71,12 @@ export async function sendWhatsAppTemplate({
                 type: "body",
                 parameters: params.map((text) => ({ type: "text", text })),
               },
+              ...urlButtons.map(({ index, suffix }) => ({
+                type: "button",
+                sub_type: "url",
+                index: String(index),
+                parameters: [{ type: "text", text: suffix }],
+              })),
             ],
           },
         }),
