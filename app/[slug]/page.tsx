@@ -10,6 +10,7 @@ import { getProfessionalBySlug } from "../_data/get-professional-by-slug"
 import Logo from "../_components/logo"
 import { formatBRL, formatDuration } from "../_lib/format"
 import { cn } from "../_lib/utils"
+import { firstNameOf } from "../_lib/name"
 
 export const dynamic = "force-dynamic"
 
@@ -199,7 +200,7 @@ export async function ProfileView({ slug, demo = false }: { slug: string; demo?:
                       ))}
                     </div>
                     <span className="text-sm font-semibold">
-                      {review.clientName.split(" ")[0]}
+                      {firstNameOf(review.clientName)}
                     </span>
                     <span className="text-muted-foreground text-xs">
                       · {review.service.name}

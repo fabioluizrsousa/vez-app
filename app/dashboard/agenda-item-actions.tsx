@@ -15,6 +15,7 @@ import {
   DialogTitle,
 } from "../_components/ui/dialog"
 import { Button } from "../_components/ui/button"
+import { firstNameOf } from "../_lib/name"
 
 const ACTION_CLASS =
   "inline-flex min-h-11 items-center justify-center rounded-md border border-[var(--vz-controle-borda)] px-3 text-xs font-medium text-foreground transition-colors hover:bg-secondary disabled:opacity-50"
@@ -243,13 +244,13 @@ export default function AgendaItemActions({
               </p>
               <p className="text-muted-foreground mt-1">
                 {autoNotified
-                  ? `✓ Avisamos ${info.clientName.split(" ")[0]} pelo WhatsApp.`
+                  ? `✓ Avisamos ${firstNameOf(info.clientName)} pelo WhatsApp.`
                   : `${info.clientName} ainda não sabe da mudança.`}
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
                 {rescheduleLink && !autoNotified && (
                   <a href={rescheduleLink} target="_blank" rel="noopener noreferrer" className={WA_CLASS}>
-                    Avisar {info.clientName.split(" ")[0]} no WhatsApp
+                    Avisar {firstNameOf(info.clientName)} no WhatsApp
                     <span className="sr-only"> (abre o WhatsApp)</span>
                   </a>
                 )}

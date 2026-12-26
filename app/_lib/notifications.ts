@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client"
 import { format, isToday, isTomorrow, startOfMonth, subMinutes } from "date-fns"
 import { ptBR } from "date-fns/locale"
+import { firstNameOf } from "./name"
 import { db } from "./prisma"
 import { toWhatsAppE164BR } from "./phone"
 import { getPublicBaseUrl } from "./public-url"
@@ -90,7 +91,7 @@ function links(booking: BookingForNotify) {
 
 function templates(kind: NotificationKind, b: BookingForNotify): TemplateCall[] {
   const business = b.professional.businessName || b.professional.name || "Vez"
-  const firstName = b.clientName.trim().split(" ")[0] || b.clientName
+  const firstName = firstNameOf(b.clientName)
   const date = format(b.scheduledAt, "EEE d/MM", { locale: ptBR })
   // Lembretes dizem "hoje"/"amanhã" em vez da data (T3).
   const reminderDate = isToday(b.scheduledAt) ? "hoje" : isTomorrow(b.scheduledAt) ? "amanhã" : date

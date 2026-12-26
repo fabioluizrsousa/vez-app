@@ -8,6 +8,7 @@ import AgendaItemActions, { ReopenBookingButton } from "../agenda-item-actions"
 import { cancelMessage, waLink } from "../../_lib/whatsapp-link"
 import NotifyClientLink from "./notify-client-link"
 import ManualBlockActions from "./manual-block-actions"
+import { firstNameOf } from "../../_lib/name"
 import type {
   DashboardBooking,
   DashboardManualBlock,
@@ -114,7 +115,7 @@ export default function DayTimeline({
                   (() => {
                     const href = waLink(
                       booking.clientPhone,
-                      `Olá, ${booking.clientName.split(" ")[0]}! Seu horário de ${booking.service.name} em ${businessName} está confirmado: ${format(booking.scheduledAt, "EEEE, d/MM 'às' HH:mm", { locale: ptBR })}.`,
+                      `Olá, ${firstNameOf(booking.clientName)}! Seu horário de ${booking.service.name} em ${businessName} está confirmado: ${format(booking.scheduledAt, "EEEE, d/MM 'às' HH:mm", { locale: ptBR })}.`,
                     )
                     return href ? (
                       <a
@@ -123,7 +124,7 @@ export default function DayTimeline({
                         rel="noopener noreferrer"
                         className="mt-1 inline-flex min-h-11 items-center text-xs font-semibold underline underline-offset-4"
                       >
-                        Avisar {booking.clientName.split(" ")[0]} no WhatsApp
+                        Avisar {firstNameOf(booking.clientName)} no WhatsApp
                         <span className="sr-only"> (abre o WhatsApp)</span>
                       </a>
                     ) : null
@@ -178,7 +179,7 @@ export default function DayTimeline({
                             <NotifyClientLink
                               bookingId={booking.id}
                               href={href}
-                              firstName={booking.clientName.split(" ")[0]}
+                              firstName={firstNameOf(booking.clientName)}
                               notified={Boolean(booking.clientNotifiedAt)}
                             />
                           ) : null
